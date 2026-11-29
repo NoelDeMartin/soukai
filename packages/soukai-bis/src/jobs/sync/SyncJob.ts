@@ -53,6 +53,7 @@ import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/Compu
 import { getResourceOperationUrls } from 'soukai-bis/models/concerns/crdts';
 import { getCoreOperationModels } from 'soukai-bis/models/crdts/core-lazy';
 import type Operation from 'soukai-bis/models/crdts/Operation';
+import { getSchema } from 'soukai-bis/models/internals/model';
 import TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import type { TypeIndexRegistration } from 'soukai-bis/models/interop/TypeIndex';
 import type TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
@@ -1253,6 +1254,13 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             .map(([resourceUrl]) => resourceUrl);
     }
 
+    private shouldLeaveTombstone(document: SolidDocument, resourceUrl: string): boolean {
+        const types = new Set(document.statements(resourceUrl, RDF_TYPE_PREDICATE).map((quad) => quad.object.value));
+        const matchedModels = this.syncedModels.filter((model) => model.matchesRDFClasses(types));
+
+        return matchedModels.length === 0 || matchedModels.some((model) => getSchema(model).tombstone !== false);
+    }
+
     private async syncDocumentContents(
         localDocument: SolidDocument,
         remoteDocument: SolidDocument,
@@ -1311,6 +1319,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                     ),
                     ...restoredLinksOperations,
                 ],
+                copyTombstones: (url) => this.shouldLeaveTombstone(remoteDocument, url),
             })),
         ];
 

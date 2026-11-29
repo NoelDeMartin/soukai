@@ -773,4 +773,113 @@ describe('SyncJob', () => {
             FakeServer.getRequests().some((request) => request.method !== 'GET' && request.url === localDocumentUrl),
         ).toBe(true);
     });
+
+    it('leaves tombstones on sync for immutable models with tombstone auto', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const resourceUrl = `${documentUrl}#it`;
+        const FollowSchema = defineSchema({
+            rdfContext: 'https://schema.org/',
+            rdfClass: 'FollowAction',
+            immutable: true,
+            fields: { followee: string() },
+        });
+
+        class Follow extends FollowSchema {}
+
+        bootModels({ Follow });
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({
+                instanceContainer: containerUrl,
+                forClass: [expandIRI('schema:FollowAction')],
+            }),
+        ];
+
+        const remoteTurtle = `
+            @prefix schema: <https://schema.org/> .
+
+            <#it> a schema:FollowAction ; schema:followee <https://bob.example/profile/card#me> .
+        `;
+
+        FakeServer.respond(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respondWith(documentUrl, (request) =>
+            request.method === 'GET' ? FakeResponse.success(remoteTurtle) : FakeResponse.success(),
+        );
+
+        await localEngine.createDocument(documentUrl, [], {
+            localChanges: () => ({ resources: { [resourceUrl]: { deletedAt: new Date() } } }),
+        });
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: Follow, registration: true }],
+        });
+
+        // Assert
+        const patchRequest = FakeServer.getRequest('PATCH', documentUrl);
+
+        expect(patchRequest).not.toBeNull();
+        expect(patchRequest?.body).toContain('crdt/Tombstone');
+        expect(FakeServer.getRequest('DELETE', documentUrl)).toBeNull();
+    });
+
+    it('deletes remote resource without tombstone on sync when tombstone is false', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const resourceUrl = `${documentUrl}#it`;
+        const EphemeralSchema = defineSchema({
+            rdfContext: 'https://schema.org/',
+            rdfClass: 'FollowAction',
+            immutable: true,
+            tombstone: false,
+            fields: { followee: string() },
+        });
+
+        class EphemeralFollow extends EphemeralSchema {}
+
+        bootModels({ EphemeralFollow });
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({
+                instanceContainer: containerUrl,
+                forClass: [expandIRI('schema:FollowAction')],
+            }),
+        ];
+
+        const remoteTurtle = `
+            @prefix schema: <https://schema.org/> .
+
+            <#it> a schema:FollowAction ; schema:followee <https://bob.example/profile/card#me> .
+        `;
+
+        FakeServer.respond(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respondWith(documentUrl, (request) =>
+            request.method === 'GET' ? FakeResponse.success(remoteTurtle) : FakeResponse.success(),
+        );
+
+        await localEngine.createDocument(documentUrl, [], {
+            localChanges: () => ({ resources: { [resourceUrl]: { deletedAt: new Date() } } }),
+        });
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: EphemeralFollow, registration: true }],
+        });
+
+        // Assert
+        const patchRequest = FakeServer.getRequest('PATCH', documentUrl);
+
+        expect(patchRequest).not.toBeNull();
+        expect(patchRequest?.body).toContain('DELETE DATA');
+        expect(patchRequest?.body).not.toContain('crdt/Tombstone');
+        expect(FakeServer.getRequest('DELETE', documentUrl)).toBeNull();
+        expect(await localEngine.getDocumentLocalChanges(documentUrl)).toBeNull();
+    });
 });

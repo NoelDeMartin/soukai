@@ -6,7 +6,7 @@ import RDFClassesMatcher from 'soukai-bis/models/matching/RDFClassesMatcher';
 import type { Schema } from 'soukai-bis/models/schema';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
-const IMMUTABLE_CONFIG = ['timestamps', 'history', 'tombstone'] as const;
+const IMMUTABLE_CONFIG = ['timestamps', 'immutable', 'history', 'tombstone'] as const;
 
 export function updateModelSchema(modelClass: ModelConstructor, overrides: Schema): Schema {
     const original = getSchema(modelClass);
@@ -38,6 +38,7 @@ export function updateModelSchema(modelClass: ModelConstructor, overrides: Schem
         hooks: { ...overrides.hooks },
         timestamps: original.timestamps,
         mintsUrls: original.mintsUrls,
+        immutable: original.immutable,
         history: original.history,
         tombstone: original.tombstone,
         rdfContext: { ...overrides.rdfContext },

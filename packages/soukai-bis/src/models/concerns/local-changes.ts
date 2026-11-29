@@ -42,13 +42,17 @@ export function assertMutableModels(models: Model[], engine: Engine | undefined)
     const localEngine = engine && isLocalEngine(engine) ? engine : null;
 
     for (const model of models) {
-        if (
-            !recordsLocalChanges(model, localEngine) ||
-            !model.exists() ||
-            model.isMarkedForDeletion() ||
-            model.tracksChanges() ||
-            model.requireUrl().endsWith('/')
-        ) {
+        if (!model.exists() || model.isMarkedForDeletion()) {
+            continue;
+        }
+
+        if (model.isImmutable()) {
+            throw new SoukaiError(
+                `Can't update ${model.static('modelName')} model (${model.url}), immutable models can only be created and deleted.`,
+            );
+        }
+
+        if (!recordsLocalChanges(model, localEngine) || model.tracksChanges() || model.requireUrl().endsWith('/')) {
             continue;
         }
 

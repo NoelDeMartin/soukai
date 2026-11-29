@@ -45,6 +45,30 @@ console.log(operations.length);
 
 Operations are stored in the same document as the model, so any device with access to the document can merge them. When a document is synchronized, the model attributes are updated with the result of applying all the operations.
 
+### Immutable models
+
+If a model is only ever created and deleted (never updated), you don't need history tracking or automatic timestamps. You can declare it as immutable instead:
+
+```ts
+import { defineSchema } from 'soukai-bis';
+import { url } from 'zod';
+
+export default defineSchema({
+    rdfContext: 'https://schema.org/',
+    rdfClass: 'FollowAction',
+    immutable: true,
+    fields: {
+        followee: url(),
+    },
+});
+```
+
+Setting `immutable: true` sets the following defaults and enforces immutability (updating an existing instance will throw a `SoukaiError`):
+
+- `history: false` (cannot be combined with `history: true`)
+- `timestamps: false` (can still be overridden, e.g. `timestamps: [TimestampFields.CreatedAt]`)
+- `tombstone: 'auto'` (leaves a tombstone when synchronized in a local-first setup, and deletes cleanly when used online-only)
+
 ## Synchronization
 
 The typical setup for a local-first application is to store all the data in a local engine, and synchronize it with the user's Solid POD when they are online.
@@ -170,7 +194,11 @@ await alice.delete(); // This will delete all data and operations from alice, an
 
 When the model is synchronized, its data is removed from the local engine right away, and the tombstone is written to the POD on the next synchronization. Models that were never pushed to the POD don't need a tombstone at all.
 
-This behavior can be disabled by setting the `tombstone` option in the schema, but it's not recommended:
+This behavior can be configured using the `tombstone` option in the schema:
+
+- `'auto'` (default): leaves a `crdt:Tombstone` when the model is synchronized in a local-first setup, and deletes cleanly without a tombstone when used directly with an online engine.
+- `true` (default when `history: true`): always leaves a `crdt:Tombstone` when deleting a model.
+- `false`: disables tombstones completely (not recommended for synced models).
 
 ```ts
 import { defineSchema } from 'soukai-bis';
@@ -178,7 +206,7 @@ import { string } from 'zod';
 
 export default defineSchema({
     history: true,
-    tombstone: false,
+    tombstone: 'auto',
     fields: {
         name: string(),
     },

@@ -1014,12 +1014,16 @@ export default class Model<
         return this.url !== undefined;
     }
 
+    public isImmutable(): boolean {
+        return getSchema(this.static()).immutable;
+    }
+
     public tracksChanges(): this is ModelWithHistory<this> {
         return getSchema(this.static()).history;
     }
 
     public leavesTombstones(): this is ModelWithTombstones<this> {
-        return getSchema(this.static()).tombstone;
+        return getSchema(this.static()).tombstone === true;
     }
 
     public exists(): this is ModelWithUrl<this> {

@@ -304,12 +304,14 @@ function getDeletedResourcesDocumentOperations({
     documentMetadatas: ModelWithUrl<Metadata>[];
     otherDocumentTombstones: ModelWithUrl<Tombstone>[];
     deletedResourceUrls: string[];
-    copyTombstones: boolean;
+    copyTombstones: boolean | ((resourceUrl: string) => boolean);
 }): EngineOperation[] {
     const documentOperations: EngineOperation[] = [];
-    const createdTombstones = copyTombstones
-        ? otherDocumentTombstones.filter((tombstone) => deletedResourceUrls.includes(tombstone.resourceUrl))
-        : [];
+    const shouldCopyTombstone = typeof copyTombstones === 'function' ? copyTombstones : () => copyTombstones;
+    const createdTombstones = otherDocumentTombstones.filter(
+        (tombstone) =>
+            deletedResourceUrls.includes(tombstone.resourceUrl) && shouldCopyTombstone(tombstone.resourceUrl),
+    );
     const deletedMetadatas = documentMetadatas.filter(
         (metadata) => metadata.resourceUrl && deletedResourceUrls.includes(metadata.resourceUrl),
     );
@@ -340,7 +342,7 @@ export interface SyncDocumentOperationsOptions {
     existingOperations: Operation[];
     newOperations: Operation[];
     resourceUrls: string[];
-    copyTombstones?: boolean;
+    copyTombstones?: boolean | ((resourceUrl: string) => boolean);
 }
 
 export async function getSyncDocumentOperations({

@@ -83,6 +83,38 @@ function parseSchemaTimestamps(timestamps: SchemaTimestamps): TimestampField[] |
     return timestamps.length > 0 && TIMESTAMP_FIELDS.filter((field) => timestamps.includes(field));
 }
 
+function resolveSchemaTimestamps(config: SchemaConfig, baseSchema?: Schema): TimestampField[] | false {
+    if (config.timestamps !== undefined) {
+        return parseSchemaTimestamps(config.timestamps);
+    }
+
+    if (config.immutable === true) {
+        return false;
+    }
+
+    return parseSchemaTimestamps(baseSchema?.timestamps ?? true);
+}
+
+function resolveSchemaTombstone(config: SchemaConfig, baseSchema?: Schema): SchemaTombstone {
+    if (config.tombstone !== undefined) {
+        return config.tombstone;
+    }
+
+    if (config.history === true) {
+        return true;
+    }
+
+    if (config.history === false && baseSchema?.history && baseSchema.tombstone === true) {
+        return 'auto';
+    }
+
+    if (config.immutable === true) {
+        return 'auto';
+    }
+
+    return baseSchema?.tombstone ?? 'auto';
+}
+
 export const TimestampFields = {
     CreatedAt: 'createdAt',
     UpdatedAt: 'updatedAt',
@@ -91,6 +123,8 @@ export const TimestampFields = {
 export type TimestampField = (typeof TimestampFields)[keyof typeof TimestampFields];
 
 export type SchemaTimestamps = boolean | TimestampField[];
+
+export type SchemaTombstone = boolean | 'auto';
 
 export type SchemaTimestampFields<TTimestamps extends SchemaTimestamps> = [TTimestamps] extends [TimestampField[]]
     ? TTimestamps[number]
@@ -117,8 +151,9 @@ export type Schema<
     relations: TRelations;
     timestamps: TimestampField[] | false;
     mintsUrls: boolean;
+    immutable: boolean;
     history: boolean;
-    tombstone: boolean;
+    tombstone: SchemaTombstone;
     rdfContext: { default: string } & Record<string, string>;
     rdfClasses: RDFClassesMatcher;
     rdfDefaultResourceHash: string;
@@ -200,7 +235,12 @@ export type ExtendedSchemaRelations<
 export type ExtendedSchemaTimestampFields<
     TTimestamps extends SchemaTimestamps | undefined = undefined,
     TBaseClass extends ModelConstructor = typeof Model,
-> = TTimestamps extends SchemaTimestamps ? SchemaTimestampFields<TTimestamps> : BaseSchemaTimestampFields<TBaseClass>;
+    TImmutable extends boolean | undefined = undefined,
+> = TTimestamps extends SchemaTimestamps
+    ? SchemaTimestampFields<TTimestamps>
+    : TImmutable extends true
+      ? never
+      : BaseSchemaTimestampFields<TBaseClass>;
 
 export type SchemaModel<
     TFields extends SchemaFields = SchemaFields,
@@ -208,8 +248,9 @@ export type SchemaModel<
     TComputed extends SchemaComputed = {},
     TTimestamps extends SchemaTimestamps | undefined = undefined,
     TBaseClass extends ModelConstructor = typeof Model,
-> = SchemaModelBase<TFields, TRelations, TTimestamps, TBaseClass> &
-    SchemaModelRelations<TRelations, SchemaModelBase<TFields, TRelations, TTimestamps, TBaseClass>> &
+    TImmutable extends boolean | undefined = undefined,
+> = SchemaModelBase<TFields, TRelations, TTimestamps, TBaseClass, TImmutable> &
+    SchemaModelRelations<TRelations, SchemaModelBase<TFields, TRelations, TTimestamps, TBaseClass, TImmutable>> &
     SchemaModelComputed<TComputed>;
 
 export type SchemaModelBase<
@@ -217,12 +258,17 @@ export type SchemaModelBase<
     TRelations extends SchemaRelations = SchemaRelations,
     TTimestamps extends SchemaTimestamps | undefined = undefined,
     TBaseClass extends ModelConstructor = typeof Model,
+    TImmutable extends boolean | undefined = undefined,
 > = (typeof Model extends TBaseClass
-    ? Model<SchemaModelAttributes<TFields>, TRelations, ExtendedSchemaTimestampFields<TTimestamps>>
+    ? Model<
+          SchemaModelAttributes<TFields>,
+          TRelations,
+          ExtendedSchemaTimestampFields<TTimestamps, typeof Model, TImmutable>
+      >
     : Model<
           SchemaModelAttributes<ExtendedSchemaFields<TFields, TBaseClass>>,
           ExtendedSchemaRelations<TRelations, TBaseClass>,
-          ExtendedSchemaTimestampFields<TTimestamps, TBaseClass>
+          ExtendedSchemaTimestampFields<TTimestamps, TBaseClass, TImmutable>
       > &
           InstanceType<TBaseClass>) &
     SafeInferObject<TFields>;
@@ -233,17 +279,18 @@ export type SchemaModelClass<
     TComputed extends SchemaComputed = {},
     TTimestamps extends SchemaTimestamps | undefined = undefined,
     TBaseClass extends ModelConstructor = typeof Model,
+    TImmutable extends boolean | undefined = undefined,
 > = Override<
     TBaseClass,
     {
         [SCHEMA_FIELDS_MARKER]?: ExtendedSchemaFields<TFields, TBaseClass>;
         [SCHEMA_RELATIONS_MARKER]?: ExtendedSchemaRelations<TRelations, TBaseClass>;
-        [SCHEMA_TIMESTAMPS_MARKER]?: [ExtendedSchemaTimestampFields<TTimestamps, TBaseClass>];
+        [SCHEMA_TIMESTAMPS_MARKER]?: [ExtendedSchemaTimestampFields<TTimestamps, TBaseClass, TImmutable>];
 
         new (
             attributes?: SchemaModelInput<TFields, TBaseClass>,
             options?: ModelConstructorOptions,
-        ): SchemaModel<TFields, TRelations, TComputed, TTimestamps, TBaseClass>;
+        ): SchemaModel<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable>;
         getRelation<K extends string & keyof ExtendedSchemaRelations<TRelations, TBaseClass>>(
             name: K,
         ): ExtendedSchemaRelations<TRelations, TBaseClass>[K];
@@ -272,9 +319,11 @@ export interface SchemaConfig<
     TComputed extends SchemaComputed = {},
     TTimestamps extends SchemaTimestamps | undefined = SchemaTimestamps | undefined,
     TBaseClass extends ModelConstructor = typeof Model,
+    TImmutable extends boolean | undefined = boolean | undefined,
 > {
+    immutable?: TImmutable;
     history?: boolean;
-    tombstone?: boolean;
+    tombstone?: SchemaTombstone;
     timestamps?: TTimestamps;
     mintsUrls?: boolean;
     rdfContext?: string;
@@ -285,12 +334,12 @@ export interface SchemaConfig<
     fields?: TFields;
     relations?: TRelations;
     hooks?: SchemaHooks<
-        SchemaModel<TFields, TRelations, {}, NoInfer<TTimestamps>, TBaseClass>,
+        SchemaModel<TFields, TRelations, {}, NoInfer<TTimestamps>, TBaseClass, NoInfer<TImmutable>>,
         SchemaHookAttributes<TFields, TBaseClass>
     >;
     computed?: SchemaComputedDefinitions<
         TComputed,
-        NoInfer<SchemaModel<TFields, TRelations, {}, TTimestamps, TBaseClass>>
+        NoInfer<SchemaModel<TFields, TRelations, {}, TTimestamps, TBaseClass, TImmutable>>
     >;
 }
 
@@ -299,33 +348,37 @@ export function defineSchema<
     TRelations extends SchemaRelations = {},
     TComputed extends SchemaComputed = {},
     TTimestamps extends SchemaTimestamps | undefined = undefined,
+    TImmutable extends boolean | undefined = undefined,
 >(
-    config: SchemaConfig<TFields, TRelations, TComputed, TTimestamps>,
-): SchemaModelClass<TFields, TRelations, TComputed, TTimestamps>;
+    config: SchemaConfig<TFields, TRelations, TComputed, TTimestamps, typeof Model, TImmutable>,
+): SchemaModelClass<TFields, TRelations, TComputed, TTimestamps, typeof Model, TImmutable>;
 export function defineSchema<
     TFields extends SchemaFields = {},
     TRelations extends SchemaRelations = {},
     TComputed extends SchemaComputed = {},
     TTimestamps extends SchemaTimestamps | undefined = undefined,
     TBaseClass extends ModelConstructor = typeof Model,
+    TImmutable extends boolean | undefined = undefined,
 >(
     baseClass: TBaseClass,
-    config?: SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass>,
-): SchemaModelClass<TFields, TRelations, TComputed, TTimestamps, TBaseClass>;
+    config?: SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable>,
+): SchemaModelClass<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable>;
 export function defineSchema<
     TFields extends SchemaFields = {},
     TRelations extends SchemaRelations = {},
     TComputed extends SchemaComputed = {},
     TTimestamps extends SchemaTimestamps | undefined = undefined,
     TBaseClass extends ModelConstructor = typeof Model,
+    TImmutable extends boolean | undefined = undefined,
 >(
-    baseClassOrConfig: TBaseClass | SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass>,
-    configArg?: SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass>,
-): SchemaModelClass<TFields, TRelations, TComputed, TTimestamps, TBaseClass> {
+    baseClassOrConfig: TBaseClass | SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable>,
+    configArg?: SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable>,
+): SchemaModelClass<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable> {
     const baseClass = isModelClass(baseClassOrConfig) ? baseClassOrConfig : null;
     const baseSchema = baseClass ? getSchema(baseClass) : undefined;
     const config = isModelClass(baseClassOrConfig)
-        ? (configArg ?? ({ fields: {} } as SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass>))
+        ? (configArg ??
+          ({ fields: {} } as SchemaConfig<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable>))
         : baseClassOrConfig;
     const fields = config.fields ?? ({} as TFields);
     const rdfContext = {
@@ -348,15 +401,23 @@ export function defineSchema<
             ]),
         ),
     };
-    const timestamps = parseSchemaTimestamps(config.timestamps ?? baseSchema?.timestamps ?? true);
+    const immutable = config.immutable ?? baseSchema?.immutable ?? false;
+    const history = config.history ?? (config.immutable ? false : (baseSchema?.history ?? false));
+
+    if (immutable && history) {
+        throw new SoukaiError("Can't define a schema with both immutable and history enabled.");
+    }
+
+    const timestamps = resolveSchemaTimestamps(config, baseSchema);
     const mintsUrls = config.mintsUrls ?? baseSchema?.mintsUrls ?? true;
-    const history = config.history ?? baseSchema?.history ?? false;
-    const tombstone = config.tombstone ?? config.history ?? baseSchema?.tombstone ?? false;
+    const tombstone = resolveSchemaTombstone(config, baseSchema);
 
     if (timestamps) {
         relations.metadata = new SchemaRelationDefinition('Metadata', HasOneRelation, {
             foreignKey: 'resourceUrl',
         }).usingSameDocument();
+    } else if (baseSchema?.timestamps && !config.relations?.metadata) {
+        delete relations.metadata;
     }
 
     if (history) {
@@ -365,14 +426,18 @@ export function defineSchema<
         })
             .usingSameDocument()
             .autoload(false);
+    } else if (baseSchema?.history && !config.relations?.operations) {
+        delete relations.operations;
     }
 
-    if (tombstone) {
+    if (tombstone === true) {
         relations.tombstone = new SchemaRelationDefinition('Tombstone', HasOneRelation, {
             foreignKey: 'resourceUrl',
         })
             .usingSameDocument()
             .autoload(false);
+    } else if (baseSchema?.tombstone === true && !config.relations?.tombstone) {
+        delete relations.tombstone;
     }
 
     return class extends (baseClass ?? Model) {
@@ -381,6 +446,7 @@ export function defineSchema<
             relations,
             timestamps,
             mintsUrls,
+            immutable,
             history,
             tombstone,
             rdfContext,
@@ -407,5 +473,5 @@ export function defineSchema<
                     : (baseSchema?.rdfClasses.clone() ?? new RDFClassesMatcher('all', [])),
             rdfFieldProperties,
         };
-    } as unknown as SchemaModelClass<TFields, TRelations, TComputed, TTimestamps, TBaseClass>;
+    } as unknown as SchemaModelClass<TFields, TRelations, TComputed, TTimestamps, TBaseClass, TImmutable>;
 }

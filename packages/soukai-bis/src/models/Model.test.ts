@@ -8,6 +8,7 @@ import { setEngine, setRemoteEngine } from 'soukai-bis/engines/state';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
 import { XSD_DATE_TIME } from 'soukai-bis/lib/internals/rdf';
 import { getSchema } from 'soukai-bis/models/internals/model';
+import { stopTrackingLocalChanges, trackLocalChanges } from 'soukai-bis/models/local-changes';
 import Animal from 'soukai-bis/testing/stubs/Animal';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import Post from 'soukai-bis/testing/stubs/Post';
@@ -774,5 +775,113 @@ describe('Model', () => {
                     solid:instance <https://alice.example/movies/spirited-away#it> .
             }
         `);
+    });
+
+    it('configures defaults and enforces immutability for immutable models', async () => {
+        // Arrange
+        class FollowAction extends defineSchema({
+            rdfContext: 'https://schema.org/',
+            rdfClass: 'FollowAction',
+            immutable: true,
+            fields: {
+                followee: z.url(),
+            },
+        }) {}
+
+        class TimestampedEvent extends defineSchema({
+            immutable: true,
+            timestamps: [TimestampFields.CreatedAt],
+            fields: {
+                name: z.string(),
+            },
+        }) {}
+
+        class DetailedEvent extends defineSchema(TimestampedEvent, {
+            fields: {
+                details: z.string(),
+            },
+        }) {}
+
+        class MutableBase extends defineSchema({
+            history: true,
+            fields: {
+                name: z.string(),
+            },
+        }) {}
+
+        class ImmutableSubclass extends defineSchema(MutableBase, {
+            immutable: true,
+        }) {}
+
+        bootModels({ FollowAction, TimestampedEvent, DetailedEvent, MutableBase, ImmutableSubclass });
+
+        expect(getSchema(ImmutableSubclass).relations.metadata).toBeUndefined();
+        expect(getSchema(ImmutableSubclass).relations.operations).toBeUndefined();
+        expect(getSchema(ImmutableSubclass).relations.tombstone).toBeUndefined();
+
+        expect(() => defineSchema({ immutable: true, history: true })).toThrow(
+            "Can't define a schema with both immutable and history enabled.",
+        );
+
+        // Act
+        const action = await FollowAction.create({ followee: 'https://bob.example/profile/card#me' });
+        const event = await TimestampedEvent.create({ name: 'Started' });
+        const detailedEvent = await DetailedEvent.create({ name: 'Finished', details: 'All good' });
+
+        // Assert - Schema defaults & runtime behavior
+        expect(getSchema(FollowAction).immutable).toBe(true);
+        expect(getSchema(FollowAction).history).toBe(false);
+        expect(getSchema(FollowAction).timestamps).toBe(false);
+        expect(getSchema(FollowAction).tombstone).toBe('auto');
+        expect(action.isImmutable()).toBe(true);
+        expect(action.hasTimestamps()).toBe(false);
+        expect(action.leavesTombstones()).toBe(false);
+
+        expect(event.hasTimestamps()).toBe(true);
+        expect(event.createdAt).toBeInstanceOf(Date);
+        expect(detailedEvent.isImmutable()).toBe(true);
+        expect(detailedEvent.hasTimestamps()).toBe(true);
+        expect(detailedEvent.createdAt).toBeInstanceOf(Date);
+
+        // Assert - Rejects updates on existing models
+        await expect(action.update({ followee: 'https://charlie.example/profile/card#me' })).rejects.toThrow(
+            'immutable models can only be created and deleted',
+        );
+
+        // Assert - Deletes cleanly without tombstones when not tracking local changes
+        const documentUrl = action.requireDocumentUrl();
+
+        await action.delete();
+
+        expect(await FollowAction.requireEngine().readDocumentIfExists(documentUrl)).toBeNull();
+
+        // Assert - Deleting tombstone: 'auto' model with trackLocalChanges on a non-local engine does not throw
+        const remoteDocumentUrl = fakeDocumentUrl();
+        const remoteResourceUrl = `${remoteDocumentUrl}#it`;
+
+        setEngine(new SolidEngine({ fetch: FakeServer.fetch }));
+        FakeServer.respondWith(remoteDocumentUrl, (request) =>
+            request.method === 'GET'
+                ? FakeResponse.success(`
+                    @prefix schema: <https://schema.org/> .
+
+                    <#it> a schema:FollowAction ; schema:followee <https://bob.example/profile/card#me> .
+                `)
+                : FakeResponse.success(),
+        );
+
+        trackLocalChanges(FollowAction);
+
+        try {
+            const remoteAction = required(await FollowAction.find(remoteResourceUrl));
+
+            expect(remoteAction.leavesTombstones()).toBe(false);
+
+            await remoteAction.delete();
+
+            expect(FakeServer.getRequest('DELETE', remoteDocumentUrl)).not.toBeNull();
+        } finally {
+            stopTrackingLocalChanges(FollowAction);
+        }
     });
 });

@@ -120,6 +120,8 @@ export default defineSchema({
 });
 ```
 
+Note that [immutable models](../advanced/local-first.md#immutable-models) (`immutable: true`) disable timestamps by default, though you can still opt back in with the `timestamps` option.
+
 ### Attribute getters and setters
 
 In some scenarios it may be useful to create aliases or virtual attributes (attributes that are only available in the model instance and not persisted). You can do it using native JavaScript getters and setters:
