@@ -13,6 +13,7 @@ import {
     round,
     silenced,
     urlRoute,
+    weakMemo,
 } from '@noeldemartin/utils';
 import {
     clearPushedLocalChanges,
@@ -51,7 +52,6 @@ import { LDP_CONTAINS_PREDICATE, RDF_TYPE_PREDICATE } from 'soukai-bis/lib/inter
 import { safeContainerUrl } from 'soukai-bis/lib/internals/urls';
 import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/ComputedAttributesCache';
 import { getResourceOperationUrls } from 'soukai-bis/models/concerns/crdts';
-import { getCoreOperationModels } from 'soukai-bis/models/crdts/core-lazy';
 import type Operation from 'soukai-bis/models/crdts/Operation';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import TypeIndex from 'soukai-bis/models/interop/TypeIndex';
@@ -63,6 +63,7 @@ import { getRemoteContainerUrl } from 'soukai-bis/models/ldp/utils';
 import type Model from 'soukai-bis/models/Model';
 import type { ModelConstructor, ModelWithUrl } from 'soukai-bis/models/types';
 
+import { getBackfillDocumentUpdates, getBackfillOperations, getDocumentOperations } from './concerns/backfill';
 import {
     getDocumentResolution,
     getLocalDeletions,
@@ -447,13 +448,13 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         document: SolidDocument,
         resourceUrls: string[],
     ): Promise<Map<string, ModelWithUrl<Operation>>> {
-        const allOperations = (await Promise.all(
-            getCoreOperationModels().map((model) => model.fromDocument(document).all()),
-        )) as ModelWithUrl<Operation>[][];
+        const operations = await getDocumentOperations(document);
 
-        const operations = allOperations.flat().filter((operation) => resourceUrls.includes(operation.resourceUrl));
-
-        return new Map(operations.map((operation) => [operation.url, operation]));
+        return new Map(
+            operations
+                .filter((operation) => resourceUrls.includes(operation.resourceUrl))
+                .map((operation) => [operation.url, operation]),
+        );
     }
 
     private async skipDocumentSync(documentUrl: string, remoteUpdatedAt?: Date): Promise<boolean> {
@@ -730,17 +731,16 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
                 let pulledDocument = remoteDocument;
                 let lastModifiedAt: Date | null;
-                const malformedUpdates =
-                    this.fixMalformedAttributesModels.length > 0 && !this.findExternalSource(documentUrl)
-                        ? await getMalformedDocumentUpdates(remoteDocument, this.fixMalformedAttributesModels)
-                        : [];
+                const pulledDocumentUpdates = await this.getPulledDocumentUpdates(remoteDocument);
 
-                if (malformedUpdates.length > 0) {
+                if (pulledDocumentUpdates.length > 0) {
                     const start = new Date();
-                    const response = await this.remoteEngine.updateDocument(remoteDocument.url, malformedUpdates);
+                    const response = await this.remoteEngine.updateDocument(remoteDocument.url, pulledDocumentUpdates, {
+                        baseDocument: remoteDocument,
+                    });
                     const end = new Date();
 
-                    pulledDocument = applyOperationsToDocument(remoteDocument, malformedUpdates);
+                    pulledDocument = applyOperationsToDocument(remoteDocument, pulledDocumentUpdates);
                     lastModifiedAt = this.getDocumentLastModifiedAt(start, end, response);
                 } else {
                     lastModifiedAt = remoteDocument.url.endsWith('/')
@@ -1238,6 +1238,29 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         }
     }
 
+    private async getPulledDocumentUpdates(remoteDocument: SolidDocument): Promise<EngineOperation[]> {
+        const backfillUpdates = this.shouldBackfill(remoteDocument.url)
+            ? await getBackfillDocumentUpdates(remoteDocument, this.getSyncedResourceUrls(remoteDocument))
+            : [];
+        const shouldFixMalformed =
+            this.fixMalformedAttributesModels.length > 0 && !this.findExternalSource(remoteDocument.url);
+
+        if (!shouldFixMalformed) {
+            return backfillUpdates;
+        }
+
+        const malformedUpdates = await getMalformedDocumentUpdates(
+            applyOperationsToDocument(remoteDocument, backfillUpdates),
+            this.fixMalformedAttributesModels,
+        );
+
+        return backfillUpdates.concat(malformedUpdates);
+    }
+
+    private shouldBackfill(documentUrl: string): boolean {
+        return !documentUrl.endsWith('/') && !this.findExternalSource(documentUrl);
+    }
+
     private getSyncedResourceUrls(document: SolidDocument): string[] {
         const resourceTypes = new Map<string, Set<string>>();
 
@@ -1293,6 +1316,13 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         );
         const localOperations = await this.getDocumentOperations(localMergeDocument, resourceUrls);
         const remoteOperations = await this.getDocumentOperations(remoteMergeDocument, resourceUrls);
+        const backfillOperations = this.shouldBackfill(remoteDocument.url)
+            ? getBackfillOperations(
+                  remoteMergeDocument,
+                  Array.from(remoteOperations.values()),
+                  resourceUrls.filter((url) => !resolution.localDeletions.has(url)),
+              )
+            : [];
         const restoredLinksOperations = [
             ...getRestoredLinksOperations({
                 linkingDocument: localDocument,
@@ -1323,6 +1353,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                             !resolution.discardedLocalResources.has(operation.resourceUrl),
                     ),
                     ...restoredLinksOperations,
+                    ...backfillOperations,
                 ],
                 copyTombstones: (url) => this.shouldLeaveTombstone(remoteDocument, url),
             })),
@@ -1448,10 +1479,10 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
         for (const [resourceUrl, urls] of localDeletions) {
             const { localDocument, remoteDocument } = findDocument(resourceUrl, 'remoteDocument');
-            const hasUnseenRemoteChanges = Array.from(urls).some((url) =>
-                this.hasUnseenRemoteChanges(url, findDocument(url, 'remoteDocument')),
+            const unseenRemoteChanges = await Promise.all(
+                Array.from(urls).map((url) => this.hasUnseenRemoteChanges(url, findDocument(url, 'remoteDocument'))),
             );
-            const answer = hasUnseenRemoteChanges
+            const answer = unseenRemoteChanges.includes(true)
                 ? await this.getResourceConflictResolution({
                       type: 'resource-deleted-locally',
                       resourceUrl,
@@ -1501,16 +1532,34 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         return null;
     }
 
-    private hasUnseenRemoteChanges(url: string, { remoteDocument, localChanges }: SyncingDocument): boolean {
+    private async hasUnseenRemoteChanges(
+        url: string,
+        { remoteDocument, localChanges }: SyncingDocument,
+    ): Promise<boolean> {
         const resourceChanges = localChanges?.resources[url];
 
         if (!resourceChanges || !isDeletedLocalChange(resourceChanges)) {
             return true;
         }
 
-        return getResourceOperationUrls(remoteDocument, url).some(
+        const remoteOperationUrls = getResourceOperationUrls(remoteDocument, url);
+        const hasUnseenOperations = remoteOperationUrls.some(
             (operationUrl) => !resourceChanges.deletedOperations?.includes(operationUrl),
         );
+
+        if (hasUnseenOperations) {
+            return true;
+        }
+
+        if (remoteOperationUrls.length === 0) {
+            return false;
+        }
+
+        const remoteOperations = await weakMemo('remote-document-operations', remoteDocument, () =>
+            getDocumentOperations(remoteDocument),
+        );
+
+        return getBackfillOperations(remoteDocument, remoteOperations, [url]).length > 0;
     }
 
     private getDocumentLastModifiedAt(

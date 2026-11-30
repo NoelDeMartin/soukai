@@ -215,7 +215,7 @@ describe('SyncJob deletion conflicts', () => {
         // Arrange
         const resolveConflict = vi.fn(async () => 'restore' as const);
         const remoteContents = [
-            syncFixture('movie.ttl', { documentUrl }),
+            syncFixture('movie.ttl', { documentUrl }).replace('"The Substance"', '"Original"'),
             operationTurtle(movieUrl(), 'Original', '2021-01-01T00:00:00.000Z'),
         ].join('\n');
 
@@ -264,7 +264,7 @@ describe('SyncJob deletion conflicts', () => {
     it('restores resources deleted locally', async () => {
         // Arrange
         const remoteContents = [
-            syncFixture('movie-watched.ttl', { documentUrl }),
+            syncFixture('movie-watched.ttl', { documentUrl }).replace('"The Substance"', '"Updated"'),
             operationTurtle(movieUrl(), 'Updated', '2021-06-01T00:00:00.000Z'),
         ].join('\n');
 

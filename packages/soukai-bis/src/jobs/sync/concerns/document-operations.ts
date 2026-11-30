@@ -398,6 +398,19 @@ export async function getSyncDocumentOperations({
     return documentOperations;
 }
 
+export async function getNewOperationsDocumentUpdates(
+    document: SolidDocument,
+    existingOperations: Operation[],
+    newOperations: Operation[],
+): Promise<EngineOperation[]> {
+    return getNewDocumentOperations({
+        documentMetadatas: await Metadata.fromDocument(document).all(),
+        otherDocumentMetadatas: [],
+        existingOperations,
+        newOperations,
+    });
+}
+
 export function documentWithTombstones(
     document: SolidDocument,
     resourceUrls: Iterable<string>,
