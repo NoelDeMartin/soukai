@@ -1240,7 +1240,11 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
     private async getPulledDocumentUpdates(remoteDocument: SolidDocument): Promise<EngineOperation[]> {
         const backfillUpdates = this.shouldBackfill(remoteDocument.url)
-            ? await getBackfillDocumentUpdates(remoteDocument, this.getSyncedResourceUrls(remoteDocument))
+            ? await getBackfillDocumentUpdates(
+                  remoteDocument,
+                  this.getSyncedResourceUrls(remoteDocument),
+                  this.syncedModels,
+              )
             : [];
         const shouldFixMalformed =
             this.fixMalformedAttributesModels.length > 0 && !this.findExternalSource(remoteDocument.url);
@@ -1321,6 +1325,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                   remoteMergeDocument,
                   Array.from(remoteOperations.values()),
                   resourceUrls.filter((url) => !resolution.localDeletions.has(url)),
+                  this.syncedModels,
               )
             : [];
         const restoredLinksOperations = [
@@ -1559,7 +1564,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             getDocumentOperations(remoteDocument),
         );
 
-        return getBackfillOperations(remoteDocument, remoteOperations, [url]).length > 0;
+        return getBackfillOperations(remoteDocument, remoteOperations, [url], this.syncedModels).length > 0;
     }
 
     private getDocumentLastModifiedAt(

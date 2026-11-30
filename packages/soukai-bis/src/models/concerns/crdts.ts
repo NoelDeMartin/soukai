@@ -17,7 +17,7 @@ import {
     CRDT_UNSET_PROPERTY_OPERATION_OBJECT,
     RDF_TYPE_PREDICATE,
 } from 'soukai-bis/lib/internals/rdf';
-import { getRDFIRIVariants } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
+import { getRDFIRIVariants, normalizeRDFIRI } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
 import { isChangeTrackingDisabled } from 'soukai-bis/models/change-tracking';
 import { getCoreOperationModels } from 'soukai-bis/models/crdts/core-lazy';
 import {
@@ -41,7 +41,11 @@ import type { ModelWithUrl } from 'soukai-bis/models/types';
 import { castTermToJavaScript, castToRDF, isArrayField, isUrlField } from 'soukai-bis/zod/utils';
 import type { ZodType } from 'zod';
 
-function createInceptionOperations(model: Model, createdAt: Date): Operation[] {
+function createInceptionOperations(
+    model: Model,
+    createdAt: Date,
+    trackedProperties: Set<string> = new Set(),
+): Operation[] {
     const SetPropertyOperation = requireBootedModel('SetPropertyOperation');
     const operations: Operation[] = [];
     const schema = getSchema(model.static());
@@ -68,8 +72,13 @@ function createInceptionOperations(model: Model, createdAt: Date): Operation[] {
         }
 
         const isNamedNode = isUrlField(fieldDefinition);
+        const fieldProperties = getFieldRDFProperties(model.static(), field);
 
-        for (const property of getFieldRDFProperties(model.static(), field)) {
+        if (fieldProperties.some((property) => trackedProperties.has(normalizeRDFIRI(property.value)))) {
+            continue;
+        }
+
+        for (const property of fieldProperties) {
             if (staleRDFProperties?.has(property.value)) {
                 continue;
             }
@@ -308,15 +317,19 @@ export function getDirtyDocumentsUpdates({
 
         const updateOperations = (operations[model.url] ?? []).filter(isTrackedOperation);
         const crdtOperations = [...updateOperations];
+        const pendingSoftDeletion = model.getPendingSoftDeletion();
 
-        if (!restored && (!model.operations || model.operations.length === 0)) {
-            const inceptionOperations = createInceptionOperations(model, now);
+        if (!restored && (updateOperations.length > 0 || pendingSoftDeletion)) {
+            const trackedProperties = new Set(
+                (model.operations ?? [])
+                    .filter(isPropertyOperation)
+                    .map((operation) => normalizeRDFIRI(operation.property)),
+            );
+            const inceptionOperations = createInceptionOperations(model, now, trackedProperties);
 
             crdtOperations.push(...inceptionOperations);
             rewriteRDFPrefixAliases(model, inceptionOperations, (operations[model.url] ??= []));
         }
-
-        const pendingSoftDeletion = model.getPendingSoftDeletion();
 
         if (pendingSoftDeletion) {
             const LifecycleOperationModel = requireBootedModel(

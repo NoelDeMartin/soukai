@@ -5,18 +5,35 @@ import { isBootedModelInstance } from 'soukai-bis/models/registry';
 import { describe, expect, it } from 'vite-plus/test';
 
 import { getBackfillOperations, getDocumentOperations } from './backfill';
+import BackfillMovie from './testing/stubs/BackfillMovie';
 
 describe('Backfill untracked changes', () => {
     const documentUrl = fakeDocumentUrl();
     const resourceUrl = `${documentUrl}#it`;
 
-    it('ignores resources without property operations', async () => {
+    it('ignores resources without operations', async () => {
         const operations = await backfill(`
             <#it> a schema:Movie ; schema:name "Changed" .
             ${metadataTurtle()}
         `);
 
         expect(operations).toHaveLength(0);
+    });
+
+    it('emits inception operations for resources with only lifecycle operations', async () => {
+        const operations = await backfill(
+            `
+                <#it> a schema:Movie ; schema:name "Original" .
+                ${metadataTurtle()}
+                ${operationTurtle('delete', null, null, '2021-02-01', 'DeleteOperation')}
+            `,
+            '2021-06-01T00:00:00.000Z',
+        );
+
+        expect(operations).toHaveLength(1);
+        expect(isBootedModelInstance(operations[0], 'SetPropertyOperation')).toBe(true);
+        expect(operations[0]?.property).toEqual('https://schema.org/name');
+        expect(operations[0]?.date).toEqual(new Date('2021-01-01T00:00:00.000Z'));
     });
 
     it('ignores resources without metadata', async () => {
@@ -100,7 +117,7 @@ describe('Backfill untracked changes', () => {
         expect(operations[0]?.property).toEqual('https://schema.org/name');
     });
 
-    it('sets properties without operations except rdf:type', async () => {
+    it('emits inception operations for managed properties without operations except rdf:type', async () => {
         const operations = await backfill(
             `
                 <#it> a schema:Movie, schema:CreativeWork ; schema:name "Original" ; schema:about "Untracked" .
@@ -111,6 +128,48 @@ describe('Backfill untracked changes', () => {
         );
 
         expect(operations.map((operation) => operation.property)).toEqual(['https://schema.org/about']);
+        expect(operations.map((operation) => operation.date)).toEqual([new Date('2021-01-01T00:00:00.000Z')]);
+    });
+
+    it('ignores unmanaged properties without operations', async () => {
+        const operations = await backfill(
+            `
+                <#it>
+                    a schema:Movie ;
+                    schema:name "Original" ;
+                    <http://purl.org/dc/terms/created> "2020-09-23T18:59:30Z"^^xsd:dateTime .
+                ${metadataTurtle()}
+                ${operationTurtle('name', 'schema:name', '"Original"', '2021-01-01')}
+            `,
+            '2021-06-01T00:00:00.000Z',
+        );
+
+        expect(operations).toHaveLength(0);
+    });
+
+    it('backfills unmanaged properties that already have operations', async () => {
+        const operations = await backfill(
+            `
+                <#it>
+                    a schema:Movie ;
+                    schema:name "Original" ;
+                    schema:description "Changed by non-CRDT app" .
+                ${metadataTurtle()}
+                ${operationTurtle('name', 'schema:name', '"Original"', '2021-01-01')}
+                ${operationTurtle('description', 'schema:description', '"Original description"', '2021-01-01')}
+            `,
+            '2021-06-01T00:00:00.000Z',
+        );
+
+        expect(operations).toHaveLength(1);
+
+        const [operation] = operations;
+
+        expect(isBootedModelInstance(operation, 'SetPropertyOperation')).toBe(true);
+        expect(operation?.property).toEqual('https://schema.org/description');
+        expect(isBootedModelInstance(operation, 'SetPropertyOperation') && operation.values[0]?.value).toEqual(
+            'Changed by non-CRDT app',
+        );
     });
 
     it('resolves array operations before comparing', async () => {
@@ -197,7 +256,7 @@ describe('Backfill untracked changes', () => {
         const headers = new Headers(lastModified ? { 'Last-Modified': new Date(lastModified).toUTCString() } : {});
         const document = new SolidDocument(documentUrl, quads, headers);
 
-        return getBackfillOperations(document, await getDocumentOperations(document), [resourceUrl]);
+        return getBackfillOperations(document, await getDocumentOperations(document), [resourceUrl], [BackfillMovie]);
     }
 
     function metadataTurtle(): string {

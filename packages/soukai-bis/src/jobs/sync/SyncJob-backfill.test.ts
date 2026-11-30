@@ -140,6 +140,24 @@ describe('SyncJob backfill', () => {
         expect((await UserWithHistory.findOrFail(resourceUrl)).name).toEqual('Alice');
     });
 
+    it('does not backfill unmanaged properties', async () => {
+        // Arrange
+        const turtleWithUnmanagedProperty = `
+            ${personTurtle('Alice')}
+            <${resourceUrl}> <http://purl.org/dc/terms/created> "2020-09-23T18:59:30Z"^^xsd:dateTime .
+        `;
+
+        FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respondOnce(documentUrl, remoteDocument(turtleWithUnmanagedProperty, '2021-06-01'));
+
+        // Act
+        await syncUsers();
+
+        // Assert
+        expect(FakeServer.getRequest('PATCH', documentUrl)).toBeNull();
+        expect((await UserWithHistory.findOrFail(resourceUrl)).name).toEqual('Alice');
+    });
+
     it('does not backfill resources deleted locally', async () => {
         // Arrange
         const resolveConflict = vi.fn(async () => 'delete' as const);

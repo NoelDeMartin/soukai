@@ -1,5 +1,7 @@
-import { FakeResponse, FakeServer } from '@noeldemartin/testing';
+import { expandIRI, turtleToQuadsSync } from '@noeldemartin/solid-utils';
+import { FakeResponse, FakeServer, fakeDocumentUrl } from '@noeldemartin/testing';
 import { InMemoryEngine, setEngine } from 'soukai-bis/engines';
+import { isPropertyOperation } from 'soukai-bis/models/crdts/helpers';
 import MoviesCollection from 'soukai-bis/testing/stubs/MoviesCollectionWithHistory';
 import User from 'soukai-bis/testing/stubs/UserWithHistory';
 import { useSolidEngine } from 'soukai-bis/testing/utils/engines';
@@ -58,6 +60,64 @@ describe('CRDTs', () => {
 
         expect(isLoadedByDefault).toBe(false);
         expect(operations).toHaveLength(3);
+    });
+
+    it('Emits inception operations for managed properties without existing operations', async () => {
+        // Arrange
+        const engine = new InMemoryEngine();
+        const documentUrl = fakeDocumentUrl();
+        const resourceUrl = `${documentUrl}#it`;
+        const createdAt = new Date('2021-01-01T00:00:00.000Z');
+
+        setEngine(engine);
+
+        await engine.createDocument(
+            documentUrl,
+            turtleToQuadsSync(
+                `
+                    @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                    @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+                    @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                    <#it>
+                        a foaf:Person ;
+                        foaf:name "Griffith" ;
+                        foaf:givenName "Falcon" .
+
+                    <#it-metadata>
+                        a crdt:Metadata ;
+                        crdt:resource <#it> ;
+                        crdt:createdAt "${createdAt.toISOString()}"^^xsd:dateTime ;
+                        crdt:updatedAt "${createdAt.toISOString()}"^^xsd:dateTime .
+
+                    <#it-operation-name>
+                        a crdt:SetPropertyOperation ;
+                        crdt:resource <#it> ;
+                        crdt:property foaf:name ;
+                        crdt:value "Griffith" ;
+                        crdt:date "${createdAt.toISOString()}"^^xsd:dateTime .
+                `,
+                { baseIRI: documentUrl },
+            ),
+        );
+
+        const griffith = await User.findOrFail(resourceUrl);
+
+        // Act
+        await griffith.update({ name: 'Femto' });
+
+        // Assert
+        const reloaded = await User.findOrFail(resourceUrl);
+
+        await reloaded.loadRelation('operations');
+
+        const operations = (reloaded.operations ?? []).filter(isPropertyOperation);
+        const givenNameOperations = operations.filter(
+            (operation) => operation.property === expandIRI('foaf:givenName'),
+        );
+
+        expect(givenNameOperations).toHaveLength(1);
+        expect(givenNameOperations[0]?.date).toEqual(createdAt);
     });
 
     it('Works with containers', async () => {

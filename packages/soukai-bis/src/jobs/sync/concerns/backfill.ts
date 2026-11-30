@@ -1,7 +1,8 @@
 import type { SolidDocument } from '@noeldemartin/solid-utils';
-import type { Quad_Object } from '@rdfjs/types';
+import { parseDate } from '@noeldemartin/utils';
+import type { Quad_Object, Quad_Subject } from '@rdfjs/types';
 import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation';
-import { RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
+import { CRDT_CREATED_AT_PREDICATE, RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import { normalizeRDFIRI } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
 import { getResourceOperationUrls } from 'soukai-bis/models/concerns/crdts';
 import { getCoreOperationModels } from 'soukai-bis/models/crdts/core-lazy';
@@ -9,8 +10,9 @@ import { foldPropertyOperations, isPropertyOperation, valuesEqual } from 'soukai
 import type Operation from 'soukai-bis/models/crdts/Operation';
 import type PropertyOperation from 'soukai-bis/models/crdts/PropertyOperation';
 import { findMetadataSubject } from 'soukai-bis/models/crdts/soft-deletes';
+import { getSchema } from 'soukai-bis/models/internals/model';
 import { requireBootedModel } from 'soukai-bis/models/registry';
-import type { ModelWithUrl } from 'soukai-bis/models/types';
+import type { ModelConstructor, ModelWithUrl } from 'soukai-bis/models/types';
 
 import { getNewOperationsDocumentUpdates, getTombstonedResourceUrls } from './document-operations';
 
@@ -32,7 +34,31 @@ function getBackfillDate(document: SolidDocument, operations: Operation[]): Date
     return lastModifiedDate && lastModifiedDate.getTime() > latestDate.getTime() ? lastModifiedDate : followingDate;
 }
 
-function getPropertyStates(document: SolidDocument, resourceUrl: string, operations: Operation[]): PropertyState[] {
+function getManagedProperties(document: SolidDocument, resourceUrl: string, models: ModelConstructor[]): Set<string> {
+    const types = new Set(document.statements(resourceUrl, RDF_TYPE_PREDICATE).map((quad) => quad.object.value));
+    const managedProperties = new Set<string>();
+
+    for (const model of models) {
+        if (!model.matchesRDFClasses(types)) {
+            continue;
+        }
+
+        for (const properties of Object.values(getSchema(model).rdfFieldProperties)) {
+            for (const property of properties) {
+                managedProperties.add(normalizeRDFIRI(property.value));
+            }
+        }
+    }
+
+    return managedProperties;
+}
+
+function getPropertyStates(
+    document: SolidDocument,
+    resourceUrl: string,
+    operations: Operation[],
+    managedProperties: Set<string>,
+): PropertyState[] {
     const states = new Map<string, PropertyState>();
     const getState = (property: string) => {
         const key = normalizeRDFIRI(property);
@@ -53,6 +79,12 @@ function getPropertyStates(document: SolidDocument, resourceUrl: string, operati
 
     for (const quad of document.statements(resourceUrl)) {
         if (quad.predicate.equals(RDF_TYPE_PREDICATE)) {
+            continue;
+        }
+
+        const key = normalizeRDFIRI(quad.predicate.value);
+
+        if (!managedProperties.has(key) && !states.has(key)) {
             continue;
         }
 
@@ -90,22 +122,41 @@ function createBackfillOperation(resourceUrl: string, state: PropertyState, date
     return operation;
 }
 
+function getCreatedAt(document: SolidDocument, metadataSubject: Quad_Subject): Date | null {
+    const createdAt = document.statement(metadataSubject, CRDT_CREATED_AT_PREDICATE)?.object.value;
+
+    return createdAt ? parseDate(createdAt) : null;
+}
+
 function getResourceBackfillOperations(
     document: SolidDocument,
     resourceUrl: string,
     operations: Operation[],
+    models: ModelConstructor[],
 ): PropertyOperation[] {
-    const hasPropertyOperations = operations.some(isPropertyOperation);
-
-    if (!hasPropertyOperations || !findMetadataSubject(document.getQuads(), resourceUrl)) {
+    if (operations.length === 0) {
         return [];
     }
 
-    const date = getBackfillDate(document, operations);
+    const metadataSubject = findMetadataSubject(document.getQuads(), resourceUrl);
 
-    return getPropertyStates(document, resourceUrl, operations)
+    if (!metadataSubject) {
+        return [];
+    }
+
+    const managedProperties = getManagedProperties(document, resourceUrl, models);
+    const createdAt = getCreatedAt(document, metadataSubject);
+    const backfillDate = getBackfillDate(document, operations);
+
+    return getPropertyStates(document, resourceUrl, operations, managedProperties)
         .filter(isUntrackedChange)
-        .map((state) => createBackfillOperation(resourceUrl, state, date));
+        .map((state) =>
+            createBackfillOperation(
+                resourceUrl,
+                state,
+                state.operations.length === 0 ? (createdAt ?? backfillDate) : backfillDate,
+            ),
+        );
 }
 
 export async function getDocumentOperations(document: SolidDocument): Promise<ModelWithUrl<Operation>[]> {
@@ -120,6 +171,7 @@ export function getBackfillOperations(
     document: SolidDocument,
     operations: Operation[],
     resourceUrls: string[],
+    models: ModelConstructor[],
 ): PropertyOperation[] {
     const tombstonedResourceUrls = getTombstonedResourceUrls(document);
 
@@ -130,6 +182,7 @@ export function getBackfillOperations(
                 document,
                 resourceUrl,
                 operations.filter((operation) => operation.resourceUrl === resourceUrl),
+                models,
             ),
         );
 }
@@ -137,6 +190,7 @@ export function getBackfillOperations(
 export async function getBackfillDocumentUpdates(
     document: SolidDocument,
     resourceUrls: string[],
+    models: ModelConstructor[],
 ): Promise<EngineOperation[]> {
     const hasOperations = resourceUrls.some((url) => getResourceOperationUrls(document, url).length > 0);
 
@@ -145,7 +199,7 @@ export async function getBackfillDocumentUpdates(
     }
 
     const operations = await getDocumentOperations(document);
-    const backfillOperations = getBackfillOperations(document, operations, resourceUrls);
+    const backfillOperations = getBackfillOperations(document, operations, resourceUrls, models);
 
     if (backfillOperations.length === 0) {
         return [];

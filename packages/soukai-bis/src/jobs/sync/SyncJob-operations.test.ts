@@ -413,6 +413,13 @@ describe('SyncJob operations', () => {
                 crdt:updatedAt "2023-01-01T00:00:00.000Z"^^xsd:dateTime ;
                 crdt:deletedAt "2023-01-01T00:00:00.000Z"^^xsd:dateTime .
 
+            <#it-operation-inception>
+                a crdt:SetPropertyOperation ;
+                crdt:resource <#it> ;
+                crdt:property schema:startTime ;
+                crdt:value "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
+
             <#it-operation-3>
                 a crdt:DeleteOperation ;
                 crdt:resource <#it> ;
@@ -448,6 +455,13 @@ describe('SyncJob operations', () => {
                         crdt:resource <#it> ;
                         crdt:createdAt "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
                         crdt:updatedAt "2022-06-01T00:00:00.000Z"^^xsd:dateTime .
+
+                    <#it-operation-inception>
+                        a crdt:SetPropertyOperation ;
+                        crdt:resource <#it> ;
+                        crdt:property schema:startTime ;
+                        crdt:value "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                        crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
 
                     <#it-operation-1>
                         a crdt:DeleteOperation ;
@@ -516,6 +530,13 @@ describe('SyncJob operations', () => {
                 crdt:updatedAt "2022-06-01T00:00:00.000Z"^^xsd:dateTime ;
                 crdt:deletedAt "2022-06-01T00:00:00.000Z"^^xsd:dateTime .
 
+            <#it-operation-inception>
+                a crdt:SetPropertyOperation ;
+                crdt:resource <#it> ;
+                crdt:property schema:startTime ;
+                crdt:value "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
+
             <#it-operation-3>
                 a crdt:DeleteOperation ;
                 crdt:resource <#it> ;
@@ -551,6 +572,13 @@ describe('SyncJob operations', () => {
                         crdt:resource <#it> ;
                         crdt:createdAt "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
                         crdt:updatedAt "2022-06-01T00:00:00.000Z"^^xsd:dateTime .
+
+                    <#it-operation-inception>
+                        a crdt:SetPropertyOperation ;
+                        crdt:resource <#it> ;
+                        crdt:property schema:startTime ;
+                        crdt:value "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                        crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
 
                     <#it-operation-1>
                         a crdt:DeleteOperation ;
