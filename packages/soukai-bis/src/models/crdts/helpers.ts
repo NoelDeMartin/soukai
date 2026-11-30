@@ -16,27 +16,6 @@ function isCodeUnitOrderReliable(charA: number, charB: number): boolean {
     return charA < FIRST_SURROGATE_CODE_UNIT || charB < FIRST_SURROGATE_CODE_UNIT;
 }
 
-function compareCodePoints(a: string, b: string): number {
-    const length = Math.min(a.length, b.length);
-
-    for (let index = 0; index < length; index++) {
-        const charA = a.charCodeAt(index);
-        const charB = b.charCodeAt(index);
-
-        if (charA === charB) {
-            continue;
-        }
-
-        if (isCodeUnitOrderReliable(charA, charB)) {
-            return charA - charB;
-        }
-
-        return (a.codePointAt(index) ?? charA) - (b.codePointAt(index) ?? charB);
-    }
-
-    return a.length - b.length;
-}
-
 function compareOperations(operation: Operation, other: Operation): number {
     return (
         operation.date.getTime() - other.date.getTime() ||
@@ -76,6 +55,27 @@ function withValues<T extends PropertyValueOperation>(operation: T, values: Quad
         .setSubject(operation.subject)
         .setPredicate(operation.predicate)
         .setValues(values);
+}
+
+export function compareCodePoints(a: string, b: string): number {
+    const length = Math.min(a.length, b.length);
+
+    for (let index = 0; index < length; index++) {
+        const charA = a.charCodeAt(index);
+        const charB = b.charCodeAt(index);
+
+        if (charA === charB) {
+            continue;
+        }
+
+        if (isCodeUnitOrderReliable(charA, charB)) {
+            return charA - charB;
+        }
+
+        return (a.codePointAt(index) ?? charA) - (b.codePointAt(index) ?? charB);
+    }
+
+    return a.length - b.length;
 }
 
 export function supersedesOperation(operation: Operation, other: Operation): boolean {

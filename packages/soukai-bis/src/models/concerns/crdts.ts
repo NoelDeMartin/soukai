@@ -88,6 +88,10 @@ function createInceptionOperations(model: Model, createdAt: Date): Operation[] {
     return operations;
 }
 
+function isTrackedOperation(operation: Operation): boolean {
+    return !isPropertyOperation(operation) || !operation.hasPredicate(RDF_TYPE_PREDICATE);
+}
+
 function rewriteRDFPrefixAliases(
     model: Model,
     inceptionOperations: Operation[],
@@ -302,7 +306,7 @@ export function getDirtyDocumentsUpdates({
             continue;
         }
 
-        const updateOperations = new Array<Operation>().concat(operations[model.url] ?? []);
+        const updateOperations = (operations[model.url] ?? []).filter(isTrackedOperation);
         const crdtOperations = [...updateOperations];
 
         if (!restored && (!model.operations || model.operations.length === 0)) {

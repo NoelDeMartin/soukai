@@ -4,6 +4,8 @@ import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourc
 import SolidEngine from 'soukai-bis/engines/SolidEngine';
 import { setEngine } from 'soukai-bis/engines/state';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
+import { RDF_TYPE } from 'soukai-bis/lib/internals/rdf';
+import { isPropertyOperation } from 'soukai-bis/models/crdts/helpers';
 import { trackLocalChanges } from 'soukai-bis/models/local-changes';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import PlaylistWithHistory from 'soukai-bis/testing/stubs/PlaylistWithHistory';
@@ -271,9 +273,11 @@ describe('Model local changes', () => {
         });
         expect(operations.map((operation) => operation.static().modelName).sort()).toEqual([
             'SetPropertyOperation',
-            'SetPropertyOperation',
             'UnsetPropertyOperation',
         ]);
+        expect(operations.some((operation) => isPropertyOperation(operation) && operation.property === RDF_TYPE)).toBe(
+            false,
+        );
         expect(operations.every((operation) => operation.date.getTime() === Date.now())).toBe(true);
         expect(await engine.readDocumentIfExists(documentUrl)).not.toBeNull();
         expect((await WatchAction.find(action.url))?.objectUrl).toBeUndefined();

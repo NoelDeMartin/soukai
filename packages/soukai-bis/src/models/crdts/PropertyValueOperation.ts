@@ -1,6 +1,7 @@
 import { RDFNamedNode, RDFQuad } from '@noeldemartin/solid-utils';
 import type { Quad, Quad_Object } from '@rdfjs/types';
 import { CRDT_VALUE, CRDT_VALUE_PREDICATE, createRDFLiteral, serializeTerm } from 'soukai-bis/lib/internals/rdf';
+import { compareCodePoints } from 'soukai-bis/models/crdts/helpers';
 import { requireBootedModel } from 'soukai-bis/models/registry';
 
 import type Operation from './Operation';
@@ -63,7 +64,7 @@ export default class PropertyValueOperation extends Model {
     }
 
     protected getHashContent(): string[] {
-        return [...super.getHashContent(), ...this.values.map((value) => serializeTerm(value)).sort()];
+        return [...super.getHashContent(), ...this.values.map((value) => serializeTerm(value)).sort(compareCodePoints)];
     }
 
     protected getValueQuads(): Quad[] {

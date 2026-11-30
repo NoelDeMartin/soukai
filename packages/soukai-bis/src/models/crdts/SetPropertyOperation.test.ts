@@ -157,6 +157,36 @@ describe('SetPropertyOperation', () => {
         );
     });
 
+    it('sorts hashed values by code point', () => {
+        // Arrange
+        const resourceUrl = `${fakeDocumentUrl()}#it`;
+        const astralValue = '\u{1F600}';
+        const highBmpValue = '\uFF01';
+        const operation = new SetPropertyOperation({
+            resourceUrl,
+            property: 'https://schema.org/name',
+            value: [astralValue, highBmpValue],
+            date: new Date('2026-07-12T00:00:00.000Z'),
+        });
+
+        // Act
+        const url = operation.mintUrl();
+
+        // Assert
+        const expectedHash = md5(
+            JSON.stringify([
+                resourceUrl,
+                '2026-07-12T00:00:00.000Z',
+                'https://vocab.noeldemartin.com/crdt/SetPropertyOperation',
+                'https://schema.org/name',
+                `"${highBmpValue}"`,
+                `"${astralValue}"`,
+            ]),
+        );
+
+        expect(url).toEqual(`${resourceUrl}-operation-${expectedHash}`);
+    });
+
     it('mints unset property urls from content', () => {
         // Arrange
         const documentUrl = fakeDocumentUrl();
