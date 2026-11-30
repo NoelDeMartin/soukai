@@ -1,9 +1,9 @@
 import { defineSchema } from 'soukai-bis/models/schema';
 
-import ValuePropertyOperation from './ValuePropertyOperation';
-import { VALUE_PROPERTY_OPERATION_FIELDS } from './ValuePropertyOperation.schema';
+import PropertyValueOperation from './PropertyValueOperation';
+import { PROPERTY_VALUE_OPERATION_FIELDS } from './PropertyValueOperation.schema';
 
-export default defineSchema(ValuePropertyOperation, {
+export default defineSchema(PropertyValueOperation, {
     rdfClass: 'SetPropertyOperation',
-    fields: VALUE_PROPERTY_OPERATION_FIELDS,
+    fields: PROPERTY_VALUE_OPERATION_FIELDS,
 });

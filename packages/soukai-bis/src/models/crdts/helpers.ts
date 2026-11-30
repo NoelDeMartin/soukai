@@ -4,10 +4,10 @@ import type AddPropertyOperation from 'soukai-bis/models/crdts/AddPropertyOperat
 import type LifecycleOperation from 'soukai-bis/models/crdts/LifecycleOperation';
 import type Operation from 'soukai-bis/models/crdts/Operation';
 import type PropertyOperation from 'soukai-bis/models/crdts/PropertyOperation';
+import type PropertyValueOperation from 'soukai-bis/models/crdts/PropertyValueOperation';
 import type RemovePropertyOperation from 'soukai-bis/models/crdts/RemovePropertyOperation';
 import type SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
 import type UnsetPropertyOperation from 'soukai-bis/models/crdts/UnsetPropertyOperation';
-import type ValuePropertyOperation from 'soukai-bis/models/crdts/ValuePropertyOperation';
 import { isBootedModelInstance, requireBootedModel } from 'soukai-bis/models/registry';
 
 function getOperationPriority(operation: Operation): number {
@@ -46,7 +46,7 @@ function getEffectiveValues(
     return operation.values.filter((value) => !includesValue(newerValues, value));
 }
 
-function withValues<T extends ValuePropertyOperation>(operation: T, values: Quad_Object[]): T {
+function withValues<T extends PropertyValueOperation>(operation: T, values: Quad_Object[]): T {
     if (valuesEqual(operation.values, values)) {
         return operation;
     }

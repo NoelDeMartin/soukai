@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import z from 'zod';
 
 import type PropertyOperation from './crdts/PropertyOperation';
-import type ValuePropertyOperation from './crdts/ValuePropertyOperation';
+import type PropertyValueOperation from './crdts/PropertyValueOperation';
 import { bootModels } from './registry';
 import { defineSchema } from './schema';
 
@@ -92,7 +92,7 @@ describe('Model RDF casts', () => {
             .map((operation) => [
                 (operation as PropertyOperation).static().modelName,
                 (operation as PropertyOperation).property,
-                (operation as ValuePropertyOperation).values.map(serializeTerm),
+                (operation as PropertyValueOperation).values.map(serializeTerm),
             ]);
 
         expect(inceptionValues).toEqual(

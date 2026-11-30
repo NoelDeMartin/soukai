@@ -4,9 +4,9 @@ import { CRDT_VALUE, CRDT_VALUE_PREDICATE, createRDFLiteral, serializeTerm } fro
 import { requireBootedModel } from 'soukai-bis/models/registry';
 
 import type Operation from './Operation';
-import Model from './ValuePropertyOperation.schema';
+import Model from './PropertyValueOperation.schema';
 
-export default class ValuePropertyOperation extends Model {
+export default class PropertyValueOperation extends Model {
     private _values: Quad_Object[] | null = null;
     declare private isNamedNode: boolean;
 
