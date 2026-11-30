@@ -89,8 +89,8 @@ describe('SetPropertyOperation', () => {
                 '2026-07-12T00:00:00.000Z',
                 'https://vocab.noeldemartin.com/crdt/SetPropertyOperation',
                 'https://schema.org/name',
-                '"Alice"^^<http://www.w3.org/2001/XMLSchema#string>',
-                '"Bob"^^<http://www.w3.org/2001/XMLSchema#string>',
+                '"Alice"',
+                '"Bob"',
             ]),
         );
 
@@ -105,8 +105,8 @@ describe('SetPropertyOperation', () => {
                     '2026-07-12T00:00:00.000Z',
                     'https://vocab.noeldemartin.com/crdt/SetPropertyOperation',
                     'https://schema.org/name',
-                    '"Alice"^^<http://www.w3.org/2001/XMLSchema#string>',
-                    '"Bob"^^<http://www.w3.org/2001/XMLSchema#string>',
+                    '"Alice"',
+                    '"Bob"',
                 ]),
             )}`,
         );

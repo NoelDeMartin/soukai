@@ -36,9 +36,7 @@ describe('Model RDF casts', () => {
         expect(objects(document.statements(task.url, `${ICAL}priority`))).toEqual([
             `"5"^^<${expandIRI('xsd:integer')}>`,
         ]);
-        expect(objects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual([
-            `"a,b"^^<${expandIRI('xsd:string')}>`,
-        ]);
+        expect(objects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual(['"a,b"']);
 
         expect(freshTask.completed).toBe(true);
         expect(freshTask.priority).toBe('medium');
@@ -96,24 +94,18 @@ describe('Model RDF casts', () => {
             ]);
 
         expect(inceptionValues).toEqual(
-            expect.arrayContaining([
-                `<${STATUS_POTENTIAL}>`,
-                `"9"^^<${expandIRI('xsd:integer')}>`,
-                `"a"^^<${expandIRI('xsd:string')}>`,
-            ]),
+            expect.arrayContaining([`<${STATUS_POTENTIAL}>`, `"9"^^<${expandIRI('xsd:integer')}>`, '"a"']),
         );
         expect(updateOperations).toEqual(
             expect.arrayContaining([
                 ['SetPropertyOperation', `${SCHEMA}actionStatus`, [`<${STATUS_COMPLETED}>`]],
                 ['SetPropertyOperation', `${ICAL}priority`, [`"1"^^<${expandIRI('xsd:integer')}>`]],
-                ['AddPropertyOperation', `${SCHEMA}keywords`, [`"a,c"^^<${expandIRI('xsd:string')}>`]],
-                ['RemovePropertyOperation', `${SCHEMA}keywords`, [`"a"^^<${expandIRI('xsd:string')}>`]],
+                ['AddPropertyOperation', `${SCHEMA}keywords`, ['"a,c"']],
+                ['RemovePropertyOperation', `${SCHEMA}keywords`, ['"a"']],
             ]),
         );
         expect(updateOperations).toHaveLength(4);
-        expect(objects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual([
-            `"a,c"^^<${expandIRI('xsd:string')}>`,
-        ]);
+        expect(objects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual(['"a,c"']);
         expect(await syncDocumentOperations(task.requireDocumentUrl())).toEqual({ updated: [] });
         expect(freshTask.completed).toBe(true);
         expect(freshTask.priority).toBe('high');

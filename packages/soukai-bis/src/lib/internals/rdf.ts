@@ -27,6 +27,7 @@ export const XSD_BOOLEAN = expandIRI('xsd:boolean');
 export const XSD_DATE_TIME = expandIRI('xsd:dateTime');
 export const XSD_DECIMAL = expandIRI('xsd:decimal');
 export const XSD_INTEGER = expandIRI('xsd:integer');
+export const XSD_STRING = expandIRI('xsd:string');
 
 export const CRDT_ADD_PROPERTY_OPERATION_OBJECT = new RDFNamedNode(CRDT_ADD_PROPERTY_OPERATION);
 export const CRDT_CREATED_AT_PREDICATE = new RDFNamedNode(CRDT_CREATED_AT);
@@ -81,8 +82,12 @@ export function serializeTerm(term: Term): string {
         case 'BlankNode':
             return `_:${term.value}`;
         case 'Literal':
-            return term.language
-                ? `${JSON.stringify(term.value)}@${term.language}`
+            if (term.language) {
+                return `${JSON.stringify(term.value)}@${term.language.toLowerCase()}`;
+            }
+
+            return term.datatype.value === XSD_STRING
+                ? JSON.stringify(term.value)
                 : `${JSON.stringify(term.value)}^^<${term.datatype.value}>`;
         default:
             return `${term.termType}:${term.value}`;
