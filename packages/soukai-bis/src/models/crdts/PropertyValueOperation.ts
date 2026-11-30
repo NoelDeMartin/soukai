@@ -9,21 +9,24 @@ import Model from './PropertyValueOperation.schema';
 export default class PropertyValueOperation extends Model {
     private _values: Quad_Object[] | null = null;
     declare private isNamedNode: boolean;
+    declare private sourceValues: Quad_Object[] | null;
 
     protected initialize(...[attributes, options]: ConstructorParameters<typeof Model>): void {
         super.initialize(attributes, options);
 
-        const valueQuad = options?.source?.find(
-            (quad) => quad.subject.value === attributes?.url && quad.predicate.equals(CRDT_VALUE_PREDICATE),
-        );
+        const valueQuads =
+            options?.source?.filter(
+                (quad) => quad.subject.value === attributes?.url && quad.predicate.equals(CRDT_VALUE_PREDICATE),
+            ) ?? [];
 
-        this.isNamedNode = valueQuad?.object.termType === 'NamedNode';
+        this.sourceValues = valueQuads.length > 0 ? valueQuads.map((quad) => quad.object) : null;
+        this.isNamedNode = valueQuads[0]?.object.termType === 'NamedNode';
     }
 
     public get values(): Quad_Object[] {
-        this._values ??= this.value.map((value) =>
-            this.isNamedNode ? new RDFNamedNode(value) : createRDFLiteral(value),
-        );
+        this._values ??=
+            this.sourceValues ??
+            this.value.map((value) => (this.isNamedNode ? new RDFNamedNode(value) : createRDFLiteral(value)));
 
         return this._values;
     }
@@ -36,6 +39,7 @@ export default class PropertyValueOperation extends Model {
 
     public setNamedNode(isNamedNode: boolean): this {
         this._values = null;
+        this.sourceValues = null;
         this.isNamedNode = isNamedNode;
 
         return this;

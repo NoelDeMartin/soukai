@@ -25,6 +25,10 @@ export interface SolidEngineConfig {
     concurrency?: Nullable<number>;
 }
 
+export interface SolidEngineUpdateOptions {
+    baseDocument?: SolidDocument;
+}
+
 export interface SolidEngineFileOptions {
     ifUnmodifiedSince?: Date;
 }
@@ -89,7 +93,11 @@ export default class SolidEngine extends Engine {
         });
     }
 
-    public updateDocument(url: string, operations: EngineOperation[]): Promise<SolidResponse | null> {
+    public updateDocument(
+        url: string,
+        operations: EngineOperation[],
+        options: SolidEngineUpdateOptions = {},
+    ): Promise<SolidResponse | null> {
         return this.lock.run(async () => {
             operations = url.endsWith('/') ? this.filterContainerOperations(operations) : operations;
             operations = this.filterSupersededOperations(operations);
@@ -98,7 +106,7 @@ export default class SolidEngine extends Engine {
                 return null;
             }
 
-            const document = await this.client.readIfFound(url);
+            const document = options.baseDocument ?? (await this.client.readIfFound(url));
 
             if (!document) {
                 throw new DocumentNotFound(url);
@@ -110,11 +118,20 @@ export default class SolidEngine extends Engine {
                 operation.applyToSparql(sparql);
             }
 
-            const response = await this.client.update(url.endsWith('/') ? document.getDescriptionUrl() : url, sparql, {
-                base: url,
-            });
+            try {
+                return await this.client.update(url.endsWith('/') ? document.getDescriptionUrl() : url, sparql, {
+                    base: url,
+                });
+            } catch (error) {
+                if (
+                    isInstanceOf(error, UnsuccessfulNetworkRequest) &&
+                    (error.response.status === 409 || error.response.status === 412)
+                ) {
+                    throw new PreconditionFailed('writing', url);
+                }
 
-            return response;
+                throw error;
+            }
         });
     }
 

@@ -108,7 +108,6 @@ describe('SyncJob deletion conflicts', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
         FakeServer.respondOnce(documentUrl, remoteDocument(tombstone, '2021-06-01'));
-        FakeServer.respondOnce(documentUrl, remoteDocument(tombstone, '2021-06-01'));
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await createLocalDocument(localEngine, documentUrl, syncFixture('movie-watched.ttl', { documentUrl }), {
@@ -121,8 +120,8 @@ describe('SyncJob deletion conflicts', () => {
         // Assert
         const localDocument = await localEngine.readDocument(documentUrl);
 
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(`
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(`
             DELETE DATA { ${tombstoneTurtle('#it', '2021-06-01T00:00:00.000Z')} } ;
             INSERT DATA { ${syncFixture('movie-watched.ttl')} }
         `);
@@ -160,7 +159,6 @@ describe('SyncJob deletion conflicts', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
         FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
-        FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await createLocalDocument(localEngine, documentUrl, '', { [movieUrl()]: { deletedAt: new Date() } });
@@ -173,8 +171,8 @@ describe('SyncJob deletion conflicts', () => {
         expect(resolveConflict).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'resource-deleted-locally', resourceUrl: movieUrl() }),
         );
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(`
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(`
             DELETE DATA { ${syncFixture('movie-watched.ttl')} } ;
             INSERT DATA {
                 ${tombstoneTurtle('#it', '2022-01-01T00:00:00.000Z')}
@@ -223,7 +221,6 @@ describe('SyncJob deletion conflicts', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
         FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
-        FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await createLocalDocument(localEngine, documentUrl, '', {
@@ -235,7 +232,7 @@ describe('SyncJob deletion conflicts', () => {
 
         // Assert
         expect(resolveConflict).not.toHaveBeenCalled();
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).toBeNull();
     });
 
@@ -298,7 +295,6 @@ describe('SyncJob deletion conflicts', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
         FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-01-01'));
-        FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-01-01'));
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await createLocalDocument(localEngine, documentUrl, '', {
@@ -311,8 +307,68 @@ describe('SyncJob deletion conflicts', () => {
 
         // Assert
         expect(resolveConflict).not.toHaveBeenCalled();
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).toBeNull();
+    });
+
+    it('asks about resources deleted remotely while merging local deletions', async () => {
+        // Arrange
+        const resolveConflict = vi.fn(async (_: ResourceConflict) => 'restore' as const);
+        const movieTombstone = tombstoneTurtle(movieUrl(), '2021-06-01T00:00:00.000Z');
+
+        FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respondOnce(
+            documentUrl,
+            remoteDocument(syncFixture('movie-watched.ttl', { documentUrl }), '2021-01-01'),
+        );
+        FakeServer.respondOnce(documentUrl, new FakeResponse('', {}, 409));
+        FakeServer.respondOnce(documentUrl, remoteDocument(movieTombstone, '2021-06-01'));
+        FakeServer.respondOnce(documentUrl, FakeResponse.success());
+
+        await createLocalDocument(localEngine, documentUrl, syncFixture('movie.ttl', { documentUrl }), {
+            [movieUrl()]: { updatedAt: new Date() },
+            [actionUrl()]: { deletedAt: new Date() },
+        });
+
+        // Act
+        await syncCascadingMovies(resolveConflict);
+
+        // Assert
+        const localDocument = await localEngine.readDocument(documentUrl, { includeEmptyDocuments: true });
+        const retriedPatchBody = FakeServer.fetchSpy.mock.calls[4]?.[1]?.body as string;
+
+        expect(resolveConflict).toHaveBeenCalledTimes(1);
+        expect(resolveConflict).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'resource-deleted-remotely', resourceUrl: movieUrl() }),
+        );
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(5);
+        expect(retriedPatchBody).toContain('DELETE DATA { <#it-tombstone>');
+        expect(retriedPatchBody).toContain('<#it> <https://schema.org/name> "The Substance"');
+        expect(localDocument.contains(movieUrl())).toBe(true);
+    });
+
+    it('does not ask twice about resolved deletions when merging again', async () => {
+        // Arrange
+        const resolveConflict = vi.fn(async (_: ResourceConflict) => 'restore' as const);
+        const movieTombstone = tombstoneTurtle(movieUrl(), '2021-06-01T00:00:00.000Z');
+
+        FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respondOnce(documentUrl, remoteDocument(movieTombstone, '2021-06-01'));
+        FakeServer.respondOnce(documentUrl, new FakeResponse('', {}, 409));
+        FakeServer.respondOnce(documentUrl, remoteDocument(movieTombstone, '2021-06-01'));
+        FakeServer.respondOnce(documentUrl, FakeResponse.success());
+
+        await createLocalDocument(localEngine, documentUrl, syncFixture('movie-watched.ttl', { documentUrl }), {
+            [actionUrl()]: { createdAt: new Date() },
+        });
+
+        // Act
+        await syncCascadingMovies(resolveConflict);
+
+        // Assert
+        expect(resolveConflict).toHaveBeenCalledTimes(1);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(5);
+        expect(FakeServer.fetch).toHaveBeenNthCalledWith(5, documentUrl, expect.objectContaining({ method: 'PATCH' }));
     });
 
     it('restores deletions across documents', async () => {
@@ -425,7 +481,6 @@ describe('SyncJob deletion conflicts', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
         FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
-        FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await createLocalDocument(localEngine, documentUrl, [movieTurtle({ rated: true }), ratingTurtle()].join('\n'), {
@@ -436,9 +491,9 @@ describe('SyncJob deletion conflicts', () => {
         await syncRatedMovies();
 
         // Assert
-        const body = FakeServer.fetchSpy.mock.calls[3]?.[1]?.body as string;
+        const body = FakeServer.fetchSpy.mock.calls[2]?.[1]?.body as string;
 
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         const [deletions, insertions] = body.split('INSERT DATA');
 
         expect(deletions).toContain('<#rating-tombstone>');
@@ -516,7 +571,6 @@ describe('SyncJob deletion conflicts', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
         FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
-        FakeServer.respondOnce(documentUrl, remoteDocument(remoteContents, '2021-06-01'));
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await createLocalDocument(localEngine, documentUrl, [movieTurtle({ rated: true }), ratingTurtle()].join('\n'), {
@@ -534,11 +588,11 @@ describe('SyncJob deletion conflicts', () => {
         });
 
         // Assert
-        const body = FakeServer.fetchSpy.mock.calls[3]?.[1]?.body as string;
+        const body = FakeServer.fetchSpy.mock.calls[2]?.[1]?.body as string;
         const [deletions, insertions] = body.split('INSERT DATA');
         const localDocument = await localEngine.readDocument(documentUrl);
 
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         expect(deletions).not.toContain('<https://schema.org/aggregateRating>');
         expect(insertions).toContain('<https://vocab.noeldemartin.com/crdt/AddPropertyOperation>');
         expect(insertions).toContain('<#it> <https://schema.org/aggregateRating> <#rating>');

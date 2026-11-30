@@ -1,6 +1,33 @@
 import { RDFLiteral, RDFNamedNode, expandIRI } from '@noeldemartin/solid-utils';
 import type { Literal, Term } from '@rdfjs/types';
 
+const CANONICAL_ECHARS: Record<string, string> = {
+    '\b': '\\b',
+    '\t': '\\t',
+    '\n': '\\n',
+    '\f': '\\f',
+    '\r': '\\r',
+    '"': '\\"',
+    '\\': '\\\\',
+};
+
+// oxlint-disable-next-line no-control-regex
+const CONTROL_AND_SYNTAX_CHARS = /[\u0000-\u001F"\\\u007F]/;
+const XML_NON_CHARS = /[\uFFFE\uFFFF]/;
+const UNPAIRED_SURROGATES = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const CANONICAL_NQUADS_ESCAPED_CHARS = new RegExp(
+    [CONTROL_AND_SYNTAX_CHARS, XML_NON_CHARS, UNPAIRED_SURROGATES].map((pattern) => pattern.source).join('|'),
+    'g',
+);
+
+function serializeCanonicalNQuadsString(value: string): string {
+    const escaped = value.replace(CANONICAL_NQUADS_ESCAPED_CHARS, (char) => {
+        return CANONICAL_ECHARS[char] ?? `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+    });
+
+    return `"${escaped}"`;
+}
+
 export const CRDT_ADD_PROPERTY_OPERATION = expandIRI('crdt:AddPropertyOperation');
 export const CRDT_CREATED_AT = expandIRI('crdt:createdAt');
 export const CRDT_DATE = expandIRI('crdt:date');
@@ -81,14 +108,15 @@ export function serializeTerm(term: Term): string {
             return `<${term.value}>`;
         case 'BlankNode':
             return `_:${term.value}`;
-        case 'Literal':
+        case 'Literal': {
+            const value = serializeCanonicalNQuadsString(term.value);
+
             if (term.language) {
-                return `${JSON.stringify(term.value)}@${term.language.toLowerCase()}`;
+                return `${value}@${term.language.toLowerCase()}`;
             }
 
-            return term.datatype.value === XSD_STRING
-                ? JSON.stringify(term.value)
-                : `${JSON.stringify(term.value)}^^<${term.datatype.value}>`;
+            return term.datatype.value === XSD_STRING ? value : `${value}^^<${term.datatype.value}>`;
+        }
         default:
             return `${term.termType}:${term.value}`;
     }

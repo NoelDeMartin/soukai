@@ -128,6 +128,24 @@ export function getLocalDeletions({ remoteDocument, localChanges }: SyncingDocum
     return Array.from(getLocallyDeletedResourceUrls(localChanges)).filter((url) => remoteDocument.contains(url));
 }
 
+export function cloneDeletionsResolution(resolution?: DeletionsResolution): DeletionsResolution {
+    return {
+        localDeletions: new Set(resolution?.localDeletions),
+        discardedLocalResources: new Set(resolution?.discardedLocalResources),
+        restoredRemoteResources: new Set(resolution?.restoredRemoteResources),
+        restoredLocalResources: new Set(resolution?.restoredLocalResources),
+    };
+}
+
+export function isResolvedDeletion(resolution: DeletionsResolution, url: string): boolean {
+    return (
+        resolution.localDeletions.has(url) ||
+        resolution.discardedLocalResources.has(url) ||
+        resolution.restoredRemoteResources.has(url) ||
+        resolution.restoredLocalResources.has(url)
+    );
+}
+
 export function getDocumentResolution(resolution: DeletionsResolution, document: SyncingDocument): DeletionsResolution {
     const contains = (url: string) => document.localDocument.contains(url) || document.remoteDocument.contains(url);
     const filter = (urls: Set<string>) => new Set(Array.from(urls).filter(contains));

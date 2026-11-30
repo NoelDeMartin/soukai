@@ -13,4 +13,16 @@ describe('RDF helpers', () => {
         );
         expect(serializeTerm(new RDFLiteral('Hello', 'en-US'))).toBe('"Hello"@en-us');
     });
+
+    it('serializes literals in canonical N-Quads form', () => {
+        expect(serializeTerm(new RDFLiteral('say "hi"\\'))).toBe('"say \\"hi\\"\\\\"');
+        expect(serializeTerm(new RDFLiteral('a\nb\rc\td\be\ff'))).toBe('"a\\nb\\rc\\td\\be\\ff"');
+        expect(serializeTerm(new RDFLiteral('\u0000\u0007\u000B\u001F\u007F'))).toBe(
+            '"\\u0000\\u0007\\u000B\\u001F\\u007F"',
+        );
+        expect(serializeTerm(new RDFLiteral('a\uFFFEb\uFFFFc'))).toBe('"a\\uFFFEb\\uFFFFc"');
+        expect(serializeTerm(new RDFLiteral('a\uD83Cb\uDF5Cc\uD83C'))).toBe('"a\\uD83Cb\\uDF5Cc\\uD83C"');
+        expect(serializeTerm(new RDFLiteral('🍜'))).toBe('"🍜"');
+        expect(serializeTerm(new RDFLiteral('ラーメン 🍜   é'))).toBe('"ラーメン 🍜   é"');
+    });
 });

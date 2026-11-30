@@ -273,7 +273,6 @@ describe('SyncJob', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
         FakeServer.respondOnce(documentUrl, remoteDocument);
-        FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await createUnsyncedDocument(
@@ -295,13 +294,12 @@ describe('SyncJob', () => {
         });
 
         // Assert
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(1, containerUrl, expect.anything());
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(2, documentUrl, expect.anything());
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(3, documentUrl, expect.anything());
-        expect(FakeServer.fetch).toHaveBeenNthCalledWith(4, documentUrl, expect.anything());
 
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(syncFixture('add-watch-action.sparql'));
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(syncFixture('add-watch-action.sparql'));
     });
 
     it('syncs local deletions', async () => {
@@ -319,7 +317,6 @@ describe('SyncJob', () => {
         ];
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
-        FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
@@ -350,13 +347,12 @@ describe('SyncJob', () => {
         });
 
         // Assert
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(1, containerUrl, expect.anything());
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(2, documentUrl, expect.anything());
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(3, documentUrl, expect.anything());
-        expect(FakeServer.fetch).toHaveBeenNthCalledWith(4, documentUrl, expect.anything());
 
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(syncFixture('remove-watch-action.sparql'));
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(syncFixture('remove-watch-action.sparql'));
     });
 
     it('pulls containers with metadata', async () => {
@@ -421,10 +417,10 @@ describe('SyncJob', () => {
         });
 
         // Assert
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
-        expect(FakeServer.fetch).toHaveBeenNthCalledWith(3, documentUrl, expect.objectContaining({ method: 'PATCH' }));
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(2);
+        expect(FakeServer.fetch).toHaveBeenNthCalledWith(2, documentUrl, expect.objectContaining({ method: 'PATCH' }));
 
-        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(syncFixture('add-second-name.sparql'));
+        expect(FakeServer.fetchSpy.mock.calls[1]?.[1]?.body).toEqualSparql(syncFixture('add-second-name.sparql'));
     });
 
     it('reports progress updates', async () => {
@@ -825,6 +821,59 @@ describe('SyncJob', () => {
         expect(patchRequest).not.toBeNull();
         expect(patchRequest?.body).toContain('crdt/Tombstone');
         expect(FakeServer.getRequest('DELETE', documentUrl)).toBeNull();
+    });
+
+    it('uses local deletion dates for tombstones on sync', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const resourceUrl = `${documentUrl}#it`;
+        const deletedAt = new Date('2022-03-04T05:06:07.890Z');
+        const FollowSchema = defineSchema({
+            rdfContext: 'https://schema.org/',
+            rdfClass: 'FollowAction',
+            immutable: true,
+            fields: { followee: string() },
+        });
+
+        class Follow extends FollowSchema {}
+
+        bootModels({ Follow });
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({
+                instanceContainer: containerUrl,
+                forClass: [expandIRI('schema:FollowAction')],
+            }),
+        ];
+
+        const remoteTurtle = `
+            @prefix schema: <https://schema.org/> .
+
+            <#it> a schema:FollowAction ; schema:followee <https://bob.example/profile/card#me> .
+        `;
+
+        FakeServer.respond(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respondWith(documentUrl, (request) =>
+            request.method === 'GET' ? FakeResponse.success(remoteTurtle) : FakeResponse.success(),
+        );
+
+        await localEngine.createDocument(documentUrl, [], {
+            localChanges: () => ({ resources: { [resourceUrl]: { deletedAt } } }),
+        });
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: Follow, registration: true }],
+        });
+
+        // Assert
+        const patchRequest = FakeServer.getRequest('PATCH', documentUrl);
+
+        expect(patchRequest?.body).toContain('crdt/Tombstone');
+        expect(patchRequest?.body).toContain(`"${deletedAt.toISOString()}"`);
     });
 
     it('deletes remote resource without tombstone on sync when tombstone is false', async () => {

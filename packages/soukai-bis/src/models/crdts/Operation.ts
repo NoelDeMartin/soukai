@@ -72,6 +72,10 @@ export default class Operation extends Model implements EngineOperation {
         ];
     }
 
+    public getMintedUrl(): string {
+        return this.url ?? this.newUrl();
+    }
+
     protected newUrl(options: MintUrlOptions = {}): string {
         if (!this.resourceUrl) {
             return super.newUrl(options);

@@ -145,7 +145,7 @@ describe('Model soft deletes', () => {
         expect(await WatchAction.find(action.url)).not.toBeNull();
     });
 
-    it('prefers soft deletes over restores with the same date', async () => {
+    it('resolves soft deletes and restores with the same date by IRI', async () => {
         // Arrange
         const documentUrl = fakeDocumentUrl();
 
@@ -185,8 +185,8 @@ describe('Model soft deletes', () => {
         await action.syncOperations();
 
         // Assert
-        expect(action.isSoftDeleted()).toBe(true);
-        expect(await WatchAction.find(`${documentUrl}#it`)).toBeNull();
+        expect(action.isSoftDeleted()).toBe(false);
+        expect(await WatchAction.find(`${documentUrl}#it`)).not.toBeNull();
     });
 
     it('compares soft delete dates when syncing operations', async () => {

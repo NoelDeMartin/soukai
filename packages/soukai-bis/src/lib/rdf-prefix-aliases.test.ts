@@ -384,7 +384,7 @@ describe('RDF prefix aliases', () => {
 
     it('rewrites aliased properties when creating inception operations', async () => {
         // Arrange
-        class TaskWithHistory extends defineSchema(Task, { history: true, timestamps: false }) {}
+        class TaskWithHistory extends defineSchema(Task, { history: true }) {}
 
         bootModels({ TaskWithHistory }, { reset: true });
 
@@ -433,7 +433,7 @@ describe('RDF prefix aliases', () => {
 
     it('rewrites aliased array properties instead of adding or removing items', async () => {
         // Arrange
-        class PlaylistWithHistory extends defineSchema(PlaylistSchema, { history: true, timestamps: false }) {}
+        class PlaylistWithHistory extends defineSchema(PlaylistSchema, { history: true }) {}
 
         bootModels({ PlaylistWithHistory }, { reset: true });
 

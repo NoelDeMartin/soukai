@@ -69,6 +69,8 @@ import {
     getRemoteDeletions,
     getRestoredLinksOperations,
     groupDeletions,
+    cloneDeletionsResolution,
+    isResolvedDeletion,
 } from './concerns/deletions';
 import type {
     ResourceConflict,
@@ -124,6 +126,7 @@ export type {
 const DEFAULT_MAX_ERRORS = 10;
 const DEFAULT_CONCURRENCY = 10;
 const DEFAULT_LAST_MODIFIED_TOLERANCE = 1000;
+const MAX_SYNC_DOCUMENT_ATTEMPTS = 3;
 const NON_RDF_HTTP_STATUS_CODES = new Set([406, 415, 501]);
 
 export type SyncConflict = ResourceConflict | FileConflict;
@@ -1266,6 +1269,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         remoteDocument: SolidDocument,
         localChanges: DocumentLocalChanges | null,
         deletionsResolution?: DeletionsResolution,
+        attempt: number = 1,
     ): Promise<void> {
         this.assertNotCancelled(this.getResult());
 
@@ -1278,6 +1282,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             Array.from(resolution.localDeletions).filter(
                 (url) => remoteDocument.contains(url) && !remoteTombstonedUrls.has(url),
             ),
+            (url) => localChanges?.resources[url]?.deletedAt,
         );
         const remoteMergeDocument = documentWithTombstones(
             documentWithoutSubjects(remoteDocument, restoredTombstoneUrls),
@@ -1335,7 +1340,33 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         );
 
         const start = new Date();
-        const response = await this.remoteEngine.updateDocument(remoteDocument.url, allRemoteUpdates);
+        let response: SolidResponse | null;
+
+        try {
+            response = await this.remoteEngine.updateDocument(remoteDocument.url, allRemoteUpdates, {
+                baseDocument: remoteDocument,
+            });
+        } catch (error) {
+            if (!isInstanceOf(error, PreconditionFailed) || attempt >= MAX_SYNC_DOCUMENT_ATTEMPTS) {
+                throw error;
+            }
+
+            const updatedRemoteDocument = await this.remoteEngine.readDocument(remoteDocument.url);
+
+            await this.syncDocumentContents(
+                localDocument,
+                updatedRemoteDocument,
+                localChanges,
+                await this.resolveDeletions(
+                    [{ localDocument, remoteDocument: updatedRemoteDocument, localChanges }],
+                    resolution,
+                ),
+                attempt + 1,
+            );
+
+            return;
+        }
+
         const end = new Date();
         const updatedRemoteDocument = applyOperationsToDocument(remoteMergeDocument, allRemoteUpdates);
         const updatedRemoteOperations = await this.getDocumentOperations(updatedRemoteDocument, resourceUrls);
@@ -1377,21 +1408,20 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         }
     }
 
-    private async resolveDeletions(documents: SyncingDocument[]): Promise<DeletionsResolution> {
-        const resolution: DeletionsResolution = {
-            localDeletions: new Set(),
-            discardedLocalResources: new Set(),
-            restoredRemoteResources: new Set(),
-            restoredLocalResources: new Set(),
-        };
+    private async resolveDeletions(
+        documents: SyncingDocument[],
+        previousResolution?: DeletionsResolution,
+    ): Promise<DeletionsResolution> {
+        const resolution = cloneDeletionsResolution(previousResolution);
+        const isUnresolved = (url: string) => !isResolvedDeletion(resolution, url);
         const remoteDeletions = await groupDeletions(
             documents.map((document) => document.localDocument),
-            documents.flatMap(getRemoteDeletions),
+            documents.flatMap(getRemoteDeletions).filter(isUnresolved),
             this.syncedModels,
         );
         const localDeletions = await groupDeletions(
             documents.map((document) => document.remoteDocument),
-            documents.flatMap(getLocalDeletions),
+            documents.flatMap(getLocalDeletions).filter(isUnresolved),
             this.syncedModels,
         );
         const findDocument = (url: string, side: 'localDocument' | 'remoteDocument') =>
@@ -1413,7 +1443,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             const resolvedUrls =
                 answer === 'delete' ? resolution.discardedLocalResources : resolution.restoredRemoteResources;
 
-            urls.forEach((url) => resolvedUrls.add(url));
+            urls.forEach((url) => isUnresolved(url) && resolvedUrls.add(url));
         }
 
         for (const [resourceUrl, urls] of localDeletions) {
@@ -1431,7 +1461,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 : 'delete';
             const resolvedUrls = answer === 'delete' ? resolution.localDeletions : resolution.restoredLocalResources;
 
-            urls.forEach((url) => resolvedUrls.add(url));
+            urls.forEach((url) => isUnresolved(url) && resolvedUrls.add(url));
         }
 
         return resolution;

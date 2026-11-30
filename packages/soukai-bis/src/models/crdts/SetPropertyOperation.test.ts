@@ -66,6 +66,51 @@ describe('SetPropertyOperation', () => {
         expect(urlOperation?.values[0]?.value).toBe(`${documentUrl}#friend`);
     });
 
+    it('preserves original terms on create from RDF', async () => {
+        // Arrange
+        const documentUrl = fakeDocumentUrl();
+        const valuesTurtle = [
+            '"Ramen"@en',
+            '"Ramen"@ja',
+            '"2.0"^^xsd:decimal',
+            '"007"^^xsd:integer',
+            '"2026-07-12"^^xsd:date',
+            '"2026-07-12T10:00:00+02:00"^^xsd:dateTime',
+            '"foo"^^<https://example.org/custom>',
+            '"text"',
+            '<#thing>',
+        ];
+        const quads = await turtleToQuads(
+            `
+                @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+                @prefix schema: <https://schema.org/> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                <#operation>
+                    a crdt:SetPropertyOperation ;
+                    crdt:resource <#it> ;
+                    crdt:date "2026-07-12T00:00:00.000Z"^^xsd:dateTime ;
+                    crdt:property schema:about ;
+                    crdt:value ${valuesTurtle.join(', ')} .
+            `,
+            { baseIRI: documentUrl },
+        );
+        const originalValues = quads
+            .filter((quad) => quad.predicate.value === 'https://vocab.noeldemartin.com/crdt/value')
+            .map((quad) => quad.object);
+
+        // Act
+        const operation = await SetPropertyOperation.fromRDF(quads).find(`${documentUrl}#operation`);
+
+        // Assert
+        expect(originalValues).toHaveLength(valuesTurtle.length);
+        expect(operation?.values).toHaveLength(originalValues.length);
+
+        for (const value of originalValues) {
+            expect(operation?.values.some((operationValue) => operationValue.equals(value))).toBe(true);
+        }
+    });
+
     it('mints urls from content', () => {
         // Arrange
         const documentUrl = fakeDocumentUrl();

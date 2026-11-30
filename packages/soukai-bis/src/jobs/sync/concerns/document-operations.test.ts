@@ -154,7 +154,8 @@ describe('Sync document operations', () => {
         );
     });
 
-    it('applies adds after removes with the same date', async () => {
+    it('resolves adds and removes with the same date by IRI', async () => {
+        // "#it-operation-Add-2-a" < "#it-operation-Remove-2-a", so the remove is applied last.
         await expectMerge(
             [
                 [],
@@ -170,11 +171,12 @@ describe('Sync document operations', () => {
                     ['Add', 2, ['a']],
                 ],
             ],
-            ['a'],
+            [],
         );
     });
 
-    it('applies adds after sets with the same date', async () => {
+    it('resolves adds and sets with the same date by IRI', async () => {
+        // "#it-operation-Add-2-b" < "#it-operation-Set-2-z", so the set is applied last.
         await expectMerge(
             [
                 ['a', 'b'],
@@ -190,7 +192,28 @@ describe('Sync document operations', () => {
                     ['Set', 2, ['z']],
                 ],
             ],
-            ['b', 'z'],
+            ['z'],
+        );
+    });
+
+    it('resolves sets with the same date by IRI', async () => {
+        // "#it-operation-Set-2-x" < "#it-operation-Set-2-y", so "y" wins regardless of merge direction.
+        await expectMerge(
+            [
+                ['x'],
+                [
+                    ['Set', 1, ['a']],
+                    ['Set', 2, ['x']],
+                ],
+            ],
+            [
+                ['y'],
+                [
+                    ['Set', 1, ['a']],
+                    ['Set', 2, ['y']],
+                ],
+            ],
+            ['y'],
         );
     });
 

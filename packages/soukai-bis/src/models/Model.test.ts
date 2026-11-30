@@ -822,6 +822,15 @@ describe('Model', () => {
         expect(() => defineSchema({ immutable: true, history: true })).toThrow(
             "Can't define a schema with both immutable and history enabled.",
         );
+        expect(() => defineSchema({ history: true, timestamps: false })).toThrow(
+            "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+        );
+        expect(() => defineSchema({ history: true, timestamps: ['createdAt'] })).toThrow(
+            "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+        );
+        expect(() => defineSchema(defineSchema({ timestamps: false }), { history: true })).toThrow(
+            "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+        );
 
         // Act
         const action = await FollowAction.create({ followee: 'https://bob.example/profile/card#me' });

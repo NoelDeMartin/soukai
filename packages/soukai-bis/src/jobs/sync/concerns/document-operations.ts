@@ -398,12 +398,17 @@ export async function getSyncDocumentOperations({
     return documentOperations;
 }
 
-export function documentWithTombstones(document: SolidDocument, resourceUrls: Iterable<string>): SolidDocument {
-    const deletedAt = createRDFLiteral(new Date());
+export function documentWithTombstones(
+    document: SolidDocument,
+    resourceUrls: Iterable<string>,
+    getDeletedAt: (resourceUrl: string) => Date | undefined = () => undefined,
+): SolidDocument {
+    const now = new Date();
     const quads = [...document.getQuads()];
 
     for (const resourceUrl of resourceUrls) {
         const tombstone = new RDFNamedNode(getTombstoneUrl(resourceUrl));
+        const deletedAt = createRDFLiteral(getDeletedAt(resourceUrl) ?? now);
 
         quads.push(
             new RDFQuad(tombstone, RDF_TYPE_PREDICATE, CRDT_TOMBSTONE_OBJECT),

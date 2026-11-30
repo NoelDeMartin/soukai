@@ -117,7 +117,6 @@ describe('SyncJob local changes', () => {
 
         FakeServer.respondOnce(containerUrl, containerTurtle([]));
         FakeServer.respondOnce(documentUrl, remoteDocument());
-        FakeServer.respondOnce(documentUrl, remoteDocument());
         FakeServer.respondOnce(
             documentUrl,
             FakeResponse.success(undefined, { 'Last-Modified': mergedAt.toUTCString() }),
@@ -134,8 +133,8 @@ describe('SyncJob local changes', () => {
 
         // Assert
         // Assert
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(`
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(`
             INSERT DATA {
                 @prefix schema: <https://schema.org/> .
                 @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
@@ -243,7 +242,6 @@ describe('SyncJob local changes', () => {
             `,
         );
         FakeServer.respondOnce(documentUrl, remoteDocument);
-        FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
         await localEngine.createDocument(documentUrl, turtleToQuadsSync(syncFixture('person.ttl', { documentUrl })), {
@@ -262,9 +260,9 @@ describe('SyncJob local changes', () => {
         });
 
         // Assert
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(2, documentUrl, expect.anything());
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(syncFixture('add-second-name.sparql'));
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(syncFixture('add-second-name.sparql'));
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).toBeNull();
     });
 
@@ -273,7 +271,6 @@ describe('SyncJob local changes', () => {
         const remoteDocument = syncFixture('movie-watched.ttl', { documentUrl });
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
-        FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
@@ -287,8 +284,8 @@ describe('SyncJob local changes', () => {
         // Assert
         const localDocument = await localEngine.readDocument(documentUrl, { includeEmptyDocuments: true });
 
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(syncFixture('remove-watch-action.sparql'));
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(syncFixture('remove-watch-action.sparql'));
         expect(localDocument.contains(`${documentUrl}#action`)).toBe(false);
         expect(localDocument.statements(undefined, 'rdf:type', 'crdt:Tombstone')).toHaveLength(0);
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).toBeNull();
@@ -299,7 +296,6 @@ describe('SyncJob local changes', () => {
         const remoteDocument = syncFixture('watch-action.ttl', { documentUrl });
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
-        FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, FakeResponse.success());
 
@@ -314,8 +310,8 @@ describe('SyncJob local changes', () => {
         const localDocument = await localEngine.readDocument(documentUrl, { includeEmptyDocuments: true });
         const localContainer = await localEngine.readDocument(containerUrl);
 
-        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
-        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(`
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(`
             DELETE DATA {
                 @prefix schema: <https://schema.org/> .
                 @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
@@ -364,7 +360,6 @@ describe('SyncJob local changes', () => {
         const remoteDocument = syncFixture('movie-watched.ttl', { documentUrl });
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
-        FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, remoteDocument);
         FakeServer.respondOnce(documentUrl, FakeResponse.internalServerError());
 

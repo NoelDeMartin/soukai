@@ -409,6 +409,11 @@ export function defineSchema<
     }
 
     const timestamps = resolveSchemaTimestamps(config, baseSchema);
+
+    if (history && !(timestamps && timestamps.includes('createdAt') && timestamps.includes('updatedAt'))) {
+        throw new SoukaiError("Can't define a schema with history enabled without createdAt and updatedAt timestamps.");
+    }
+
     const mintsUrls = config.mintsUrls ?? baseSchema?.mintsUrls ?? true;
     const tombstone = resolveSchemaTombstone(config, baseSchema);
 

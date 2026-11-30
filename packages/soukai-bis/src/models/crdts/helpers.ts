@@ -10,19 +10,38 @@ import type SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperat
 import type UnsetPropertyOperation from 'soukai-bis/models/crdts/UnsetPropertyOperation';
 import { isBootedModelInstance, requireBootedModel } from 'soukai-bis/models/registry';
 
-function getOperationPriority(operation: Operation): number {
-    if (
-        isBootedModelInstance(operation, 'DeleteOperation') ||
-        isBootedModelInstance(operation, 'RemovePropertyOperation')
-    ) {
-        return 1;
+const FIRST_SURROGATE_CODE_UNIT = 0xd800;
+
+function isCodeUnitOrderReliable(charA: number, charB: number): boolean {
+    return charA < FIRST_SURROGATE_CODE_UNIT || charB < FIRST_SURROGATE_CODE_UNIT;
+}
+
+function compareCodePoints(a: string, b: string): number {
+    const length = Math.min(a.length, b.length);
+
+    for (let index = 0; index < length; index++) {
+        const charA = a.charCodeAt(index);
+        const charB = b.charCodeAt(index);
+
+        if (charA === charB) {
+            continue;
+        }
+
+        if (isCodeUnitOrderReliable(charA, charB)) {
+            return charA - charB;
+        }
+
+        return (a.codePointAt(index) ?? charA) - (b.codePointAt(index) ?? charB);
     }
 
-    if (isBootedModelInstance(operation, 'AddPropertyOperation')) {
-        return 2;
-    }
+    return a.length - b.length;
+}
 
-    return 0;
+function compareOperations(operation: Operation, other: Operation): number {
+    return (
+        operation.date.getTime() - other.date.getTime() ||
+        compareCodePoints(operation.getMintedUrl(), other.getMintedUrl())
+    );
 }
 
 function includesValue(values: Quad_Object[], value: Quad_Object): boolean {
@@ -60,17 +79,11 @@ function withValues<T extends PropertyValueOperation>(operation: T, values: Quad
 }
 
 export function supersedesOperation(operation: Operation, other: Operation): boolean {
-    const timeDifference = operation.date.getTime() - other.date.getTime();
-
-    return (
-        timeDifference > 0 || (timeDifference === 0 && getOperationPriority(operation) > getOperationPriority(other))
-    );
+    return compareOperations(operation, other) > 0;
 }
 
 export function sortedOperations<T extends Operation>(operations: T[]): T[] {
-    return [...operations].sort(
-        (a, b) => a.date.getTime() - b.date.getTime() || getOperationPriority(a) - getOperationPriority(b),
-    );
+    return [...operations].sort(compareOperations);
 }
 
 export function getTombstoneUrl(resourceUrl: string): string {
