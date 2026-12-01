@@ -161,9 +161,11 @@ export interface SyncJobStatus extends JobStatus {
     children: [JobStatus, JobStatus, JobStatus];
 }
 
+export type SyncModelRegistration = boolean | { path?: string; public?: boolean; mode?: ModelRegistrationMode };
+
 export interface SyncApplicationModel {
     model: ModelConstructor;
-    registration: boolean | { path?: string; public?: boolean; mode?: ModelRegistrationMode };
+    registration: SyncModelRegistration;
     files?: SyncFilesConfig[];
     fixMalformedAttributes?: boolean;
 }
