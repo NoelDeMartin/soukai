@@ -1,4 +1,4 @@
-import { invade, objectFromEntries, required } from '@noeldemartin/utils';
+import { invade, objectFromEntries, objectWithout, required } from '@noeldemartin/utils';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import MigrateLocalUrlsJob from 'soukai-bis/jobs/migrate-local-urls/MigrateLocalUrlsJob';
 import type { MigrateLocalUrlsJobConfig } from 'soukai-bis/jobs/migrate-local-urls/MigrateLocalUrlsJob';
@@ -10,24 +10,35 @@ import { findContainerUrls, initializeContainerUrls, setContainerUrls } from './
 import type { ModelContainerUrls } from './container-urls';
 import { findTypeIndexes } from './sync';
 
-export type SetupOptions = MigrateLocalUrlsJobConfig;
+export type SetupContainerUrls = Record<string, string>;
+
+export interface SetupOptions extends MigrateLocalUrlsJobConfig {
+    containerUrls?: SetupContainerUrls;
+}
 
 function invaded(session: SyncSession) {
     return invade(session, ['getRegisteredModels', 'service']);
 }
 
-function applyCustomMigrations(
+function getLocalRegisteredModels(session: SyncSession) {
+    return invaded(session)
+        .getRegisteredModels()
+        .filter(({ model }) => isLocalUrl(model.defaultContainerUrl));
+}
+
+function applyCustomContainerUrls(
     session: SyncSession,
     containerUrls: Record<string, ModelContainerUrls>,
-    migrations: Record<string, string> = {},
+    options: SetupOptions,
 ): Record<string, ModelContainerUrls> {
     const customContainerUrls = { ...containerUrls };
 
-    for (const { model } of invaded(session).getRegisteredModels()) {
-        const customContainerUrl = migrations[model.defaultContainerUrl];
+    for (const { model } of getLocalRegisteredModels(session)) {
+        const customContainerUrl =
+            options.migrations?.[model.defaultContainerUrl] ?? options.containerUrls?.[model.modelName];
         const modelContainerUrls = customContainerUrls[model.modelName];
 
-        if (!isLocalUrl(model.defaultContainerUrl) || !customContainerUrl || !modelContainerUrls) {
+        if (!customContainerUrl || !modelContainerUrls) {
             continue;
         }
 
@@ -44,10 +55,10 @@ async function migrateLocalUrls(
 ): Promise<void> {
     const migrations = {
         ...objectFromEntries(
-            invaded(session)
-                .getRegisteredModels()
-                .filter(({ model }) => isLocalUrl(model.defaultContainerUrl))
-                .map(({ model }) => [model.defaultContainerUrl, required(containerUrls[model.modelName]).default]),
+            getLocalRegisteredModels(session).map(({ model }) => [
+                model.defaultContainerUrl,
+                required(containerUrls[model.modelName]).default,
+            ]),
         ),
         ...options.migrations,
     };
@@ -56,7 +67,7 @@ async function migrateLocalUrls(
         return;
     }
 
-    await dispatch(new MigrateLocalUrlsJob({ ...options, migrations }));
+    await dispatch(new MigrateLocalUrlsJob({ ...objectWithout(options, ['containerUrls']), migrations }));
 }
 
 async function completeSetup(session: SyncSession): Promise<void> {
@@ -77,6 +88,16 @@ async function completeSetup(session: SyncSession): Promise<void> {
     }
 }
 
+async function findSetupContainerUrls(session: SyncSession): Promise<Record<string, ModelContainerUrls> | null> {
+    const { publicTypeIndexes, privateTypeIndexes } = await findTypeIndexes(session);
+
+    if (!session.isActive()) {
+        return null;
+    }
+
+    return findContainerUrls(session, [...publicTypeIndexes, ...privateTypeIndexes]);
+}
+
 export async function requiresSetup(): Promise<boolean> {
     const containerUrls = await requireLocalEngine().getContainerUrls();
 
@@ -93,18 +114,32 @@ export async function autoSetup(session: SyncSession): Promise<void> {
     await invade(service, ['completeSetup']).completeSetup();
 }
 
-export async function runSetup(session: SyncSession, options: SetupOptions = {}): Promise<void> {
-    const { publicTypeIndexes, privateTypeIndexes } = await findTypeIndexes(session);
+export async function getDefaultSetupContainerUrls(session: SyncSession): Promise<SetupContainerUrls> {
+    const localModels = getLocalRegisteredModels(session);
 
-    if (!session.isActive()) {
+    if (localModels.length === 0) {
+        return {};
+    }
+
+    const containerUrls = await findSetupContainerUrls(session);
+
+    if (!containerUrls) {
+        return {};
+    }
+
+    return objectFromEntries(
+        localModels.map(({ model }) => [model.modelName, required(containerUrls[model.modelName]).default]),
+    );
+}
+
+export async function runSetup(session: SyncSession, options: SetupOptions = {}): Promise<void> {
+    const defaultContainerUrls = await findSetupContainerUrls(session);
+
+    if (!defaultContainerUrls) {
         return;
     }
 
-    const containerUrls = applyCustomMigrations(
-        session,
-        findContainerUrls(session, [...publicTypeIndexes, ...privateTypeIndexes]),
-        options.migrations,
-    );
+    const containerUrls = applyCustomContainerUrls(session, defaultContainerUrls, options);
 
     await migrateLocalUrls(session, containerUrls, options);
     await setContainerUrls(session, containerUrls);

@@ -25,15 +25,15 @@ import {
 import type { ModelContainerUrls } from './concerns/container-urls';
 import { updateLocalChanges } from './concerns/local-changes';
 import { getDefaultOnlineStatus } from './concerns/online';
-import { autoSetup, runSetup } from './concerns/setup';
-import type { SetupOptions } from './concerns/setup';
+import { autoSetup, getDefaultSetupContainerUrls, runSetup } from './concerns/setup';
+import type { SetupContainerUrls, SetupOptions } from './concerns/setup';
 import { runSync } from './concerns/sync';
 import type { SyncTypeIndexes } from './concerns/sync';
 import type { SyncService } from './Sync';
 import SyncProfileManager from './SyncProfileManager';
 
 export type { ModelContainerUrls } from './concerns/container-urls';
-export type { SetupOptions } from './concerns/setup';
+export type { SetupContainerUrls, SetupOptions } from './concerns/setup';
 export type { SyncTypeIndexes } from './concerns/sync';
 
 export interface SyncProperties {
@@ -192,6 +192,14 @@ export default class SyncSession {
         if (online && !wasOnline && this.autoPush && this._localChangesCount > 0) {
             this.pushLocalChanges();
         }
+    }
+
+    public async getDefaultSetupContainerUrls(): Promise<SetupContainerUrls> {
+        if (!this.isActive()) {
+            return {};
+        }
+
+        return getDefaultSetupContainerUrls(this);
     }
 
     public async setup(options: SetupOptions = {}): Promise<void> {

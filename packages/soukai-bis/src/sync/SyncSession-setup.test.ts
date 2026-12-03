@@ -131,8 +131,6 @@ describe('SyncSession setup', () => {
 
     it('migrates local models to custom containers', async () => {
         // Arrange
-        const localContainerUrl = Post.defaultContainerUrl;
-
         trackLocalChanges(Post);
         await Post.create({ title: 'Offline' });
         await connect({
@@ -141,7 +139,7 @@ describe('SyncSession setup', () => {
         });
 
         // Act
-        await session.setup({ migrations: { [localContainerUrl]: 'https://alice.example/articles/' } });
+        await session.setup({ containerUrls: { Post: 'https://alice.example/articles/' } });
 
         // Assert
         const posts = await Post.all();
@@ -172,6 +170,7 @@ describe('SyncSession setup', () => {
 
         // Act
         await session.setup({
+            containerUrls: { Post: 'https://alice.example/articles/' },
             migrations: { 'local://drafts/': 'https://alice.example/drafts/' },
             prefixes: { 'https://schema.org/': 'http://schema.org/' },
         });
@@ -179,7 +178,7 @@ describe('SyncSession setup', () => {
         // Assert
         expect(config).toEqual({
             migrations: {
-                [localContainerUrl]: 'https://alice.example/blog/',
+                [localContainerUrl]: 'https://alice.example/articles/',
                 'local://drafts/': 'https://alice.example/drafts/',
             },
             prefixes: { 'https://schema.org/': 'http://schema.org/' },
@@ -305,5 +304,71 @@ describe('SyncSession setup', () => {
         expect(properties.containerUrls).toEqual({
             Post: postContainerUrls({ default: 'https://alice.example/articles/' }),
         });
+    });
+
+    it('returns default setup container urls from type indexes', async () => {
+        // Arrange
+        trackLocalChanges(Post);
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
+            models: [{ model: Post, registration: true }],
+        });
+
+        // Act
+        const containerUrls = await session.getDefaultSetupContainerUrls();
+
+        // Assert
+        expect(containerUrls).toEqual({ Post: 'https://alice.example/blog/' });
+    });
+
+    it('returns default setup container urls using registration path when not registered', async () => {
+        // Arrange
+        trackLocalChanges(Post);
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes(),
+            models: [{ model: Post, registration: { path: '/articles/' } }],
+        });
+
+        // Act
+        const containerUrls = await session.getDefaultSetupContainerUrls();
+
+        // Assert
+        expect(containerUrls).toEqual({ Post: 'https://alice.example/articles/' });
+    });
+
+    it('returns empty default setup container urls when disconnected', async () => {
+        // Arrange
+        trackLocalChanges(Post);
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
+            models: [{ model: Post, registration: true }],
+        });
+        await session.disconnect();
+
+        // Act
+        const containerUrls = await session.getDefaultSetupContainerUrls();
+
+        // Assert
+        expect(containerUrls).toEqual({});
+    });
+
+    it('returns empty default setup container urls without fetching type indexes after setup', async () => {
+        // Arrange
+        const findTypeIndexes = vi.fn(typeIndexes([[Post, 'https://alice.example/blog/']]));
+
+        await connect({
+            findTypeIndexes,
+            models: [{ model: Post, registration: true }],
+        });
+
+        // Act
+        const containerUrls = await session.getDefaultSetupContainerUrls();
+
+        // Assert
+        expect(containerUrls).toEqual({});
+        expect(findTypeIndexes).not.toHaveBeenCalled();
     });
 });
