@@ -6,6 +6,7 @@ let asyncContextManager: AsyncContextManager | undefined;
 export interface SoukaiAsyncContext {
     engine?: Engine;
     changeTrackingDisabled?: boolean;
+    tombstonesDisabled?: boolean;
 }
 
 export interface AsyncContextManager<T = SoukaiAsyncContext> {

@@ -53,7 +53,7 @@ setAsyncContextManager({
 await runWithEngine(new InMemoryEngine(), () => User.create({ name: 'John Doe' }));
 ```
 
-## Disabling change tracking
+## Disabling change tracking and tombstones
 
 If you need to modify models without updating automatic timestamps or recording CRDT history operations (for example, during background maintenance or migrations), you can use `runWithChangeTrackingDisabled`. Like `runWithEngine`, this relies on the configured `AsyncContextManager` and applies to all models modified inside the callback:
 
@@ -62,6 +62,16 @@ await runWithChangeTrackingDisabled(async () => {
     await user.update({ name: 'Jane Doe' });
 });
 ```
+
+Similarly, models with history leave a tombstone behind when they're deleted, so that other devices know about it when they synchronize. If you want to delete them without a trace (for example, when purging data that was never shared), you can use `runWithTombstonesDisabled`:
+
+```ts
+await runWithTombstonesDisabled(async () => {
+    await user.delete();
+});
+```
+
+Keep in mind that this only applies to tombstones, so changes are still tracked inside the callback (unless you also use `runWithChangeTrackingDisabled`).
 
 ## Converting to and from RDF
 

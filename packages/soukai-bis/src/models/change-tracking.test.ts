@@ -5,9 +5,15 @@ import { runWithEngine } from 'soukai-bis/engines/state';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { setAsyncContextManager } from 'soukai-bis/lib/context';
 import type { SoukaiAsyncContext } from 'soukai-bis/lib/context';
-import { isChangeTrackingDisabled, runWithChangeTrackingDisabled } from 'soukai-bis/models/change-tracking';
+import {
+    areTombstonesDisabled,
+    isChangeTrackingDisabled,
+    runWithChangeTrackingDisabled,
+    runWithTombstonesDisabled,
+} from 'soukai-bis/models/change-tracking';
 import MovieWithHistory from 'soukai-bis/testing/stubs/MovieWithHistory';
 import UserWithHistory from 'soukai-bis/testing/stubs/UserWithHistory';
+import { engine } from 'soukai-bis/testing/utils/engines';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 describe('Change tracking', () => {
@@ -153,5 +159,40 @@ describe('Change tracking', () => {
 
         // Act & Assert
         await expect(user.softDelete()).rejects.toThrow(SoukaiError);
+    });
+
+    it('deletes models without leaving tombstones', async () => {
+        // Arrange
+        const alice = await UserWithHistory.create({ name: 'Alice' });
+        const bob = await UserWithHistory.create({ name: 'Bob' });
+
+        // Act
+        await runWithTombstonesDisabled(() => alice.delete());
+        await bob.delete();
+
+        // Assert
+        const bobDocument = await engine.readDocument(bob.requireDocumentUrl());
+
+        expect(areTombstonesDisabled()).toBe(false);
+        expect(await engine.readDocumentIfExists(alice.requireDocumentUrl())).toBeNull();
+        expect(bobDocument.statements(undefined, 'rdf:type', 'crdt:Tombstone')).toHaveLength(1);
+    });
+
+    it('keeps tracking changes while tombstones are disabled', async () => {
+        // Arrange
+        const createdAt = new Date('2020-01-01T00:00:00.000Z');
+        const updatedAt = new Date('2020-01-02T00:00:00.000Z');
+        const user = await new UserWithHistory({ name: 'Alice' }).save({ date: createdAt });
+
+        vi.setSystemTime(updatedAt);
+
+        // Act
+        await runWithTombstonesDisabled(() => user.update({ name: 'Alicia' }));
+
+        // Assert
+        const freshUser = await UserWithHistory.findOrFail(user.url);
+
+        expect(freshUser.updatedAt).toEqual(updatedAt);
+        expect(await freshUser.loadRelation('operations')).not.toHaveLength(0);
     });
 });

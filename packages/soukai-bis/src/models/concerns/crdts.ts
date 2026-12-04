@@ -18,7 +18,7 @@ import {
     RDF_TYPE_PREDICATE,
 } from 'soukai-bis/lib/internals/rdf';
 import { getRDFIRIVariants, normalizeRDFIRI } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
-import { isChangeTrackingDisabled } from 'soukai-bis/models/change-tracking';
+import { areTombstonesDisabled, isChangeTrackingDisabled } from 'soukai-bis/models/change-tracking';
 import { getCoreOperationModels } from 'soukai-bis/models/crdts/core-lazy';
 import {
     createPropertyResetOperation,
@@ -37,7 +37,7 @@ import type Tombstone from 'soukai-bis/models/crdts/Tombstone';
 import { getFieldRDFProperties, getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import { isBootedModelInstance, requireBootedModel } from 'soukai-bis/models/registry';
-import type { ModelWithUrl } from 'soukai-bis/models/types';
+import type { ModelWithTombstones, ModelWithUrl } from 'soukai-bis/models/types';
 import { castTermToJavaScript, castToRDF, isArrayField, isUrlField } from 'soukai-bis/zod/utils';
 import type { ZodType } from 'zod';
 
@@ -380,6 +380,13 @@ export function createModelInceptionOperations(instance: ModelWithUrl, createdAt
     ];
 }
 
+function shouldLeaveTombstone(
+    model: Model,
+    recordsLocalChanges: (model: Model) => boolean,
+): model is ModelWithTombstones<Model> {
+    return model.leavesTombstones() && !areTombstonesDisabled() && !recordsLocalChanges(model);
+}
+
 function getDeletedResourceUrls(models: ModelWithUrl[], document: SolidDocument): string[] {
     const modelUrls = models.map((model) => model.url);
     const quads = document.getQuads();
@@ -415,7 +422,7 @@ export function deletingModelsEmptiesDocument(
 ): boolean {
     const deletedResourceUrls = getDeletedResourceUrls(models, document);
     const leavesOtherResources = document.getQuads().some((quad) => !deletedResourceUrls.includes(quad.subject.value));
-    const leavesTombstones = models.some((model) => model.leavesTombstones() && !recordsLocalChanges(model));
+    const leavesTombstones = models.some((model) => shouldLeaveTombstone(model, recordsLocalChanges));
 
     return !leavesOtherResources && !leavesTombstones;
 }
@@ -448,7 +455,7 @@ export function getDeleteModelsOperations(
     );
 
     for (const model of models) {
-        if (!model.leavesTombstones() || recordsLocalChanges(model)) {
+        if (!shouldLeaveTombstone(model, recordsLocalChanges)) {
             continue;
         }
 

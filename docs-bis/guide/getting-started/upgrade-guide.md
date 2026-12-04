@@ -29,14 +29,16 @@ Write this page. Some breaking changes to cover:
 - `newFromJsonLD()` and `createFromJsonLD()` have been replaced by the fluent `fromRDF()`, `fromTurtle()`, `fromJsonLD()`, and `fromDocument()` builders (with `.find()`, `.all()`, `.newInstance()`, `.newInstances()`, `.create()`, and `.createMany()`).
 - `createInDocument()` and `saveInDocument()` have been removed. Use `mintUrl({ documentUrl, resourceHash })` followed by `save()` instead.
 - `getMalformedDocumentAttributes()` has been renamed to `getMalformedAttributes()` (returning an array of field names, along with `hasMalformedAttributes()`). `fixMalformedAttributes()` still marks them dirty for saving, and local-first apps can enable automatic fixing during sync via `fixMalformedAttributes: true` on `Sync.boot()` or per model.
+- `SolidModel.synchronize(a, b)` has been removed. Use [local-first synchronization](../advanced/local-first.md) (`Sync` / `SyncJob`) for syncing models across engines, or `model.syncOperations()` to reconcile CRDT operations within a single document.
+- History and tombstones can no longer be enabled or disabled at runtime, they're always configured in the schema (`history` and `tombstone`). `enableHistory()` and `disableHistory()` have been removed, use `runWithChangeTrackingDisabled()` to make changes without tracking history. `enableTombstone()` and `disableTombstone()` have also been removed, use `runWithTombstonesDisabled()` to delete models without leaving tombstones.
+- `rebuildAttributesFromHistory()` has been removed. Models' attributes are read from the document, and you can call `model.syncOperations()` to reconcile them with CRDT operations.
+- `getHistoryHash()` has been removed. If you need to compare histories, you can use the urls of the operations (`model.operations`).
 :::
 
 ::: warning TODO
 Review functionality that hasn't been migrated yet, and either implement it or document it as a breaking change above:
 
-- `SolidModel.synchronize(a, b)`, for merging two copies of a model manually.
-- History helpers: `rebuildAttributesFromHistory()`, `getHistoryHash()`, and enabling or disabling history and tombstones at runtime (`enableHistory()`, `disableHistory()`, `enableTombstone()`, `disableTombstone()`).
-- Overriding `ignoreRdfPropertyHistory()`.
+- Overriding `ignoreRdfPropertyHistory()`. This is necessary to track containers history, because `ldp:contains` is managed by the server and shouldn't be tracked in CRDT operations. At the moment, history-enabled containers create inception operations for `ldp:contains` (stored as `crdt:property` values, so the engine doesn't filter them out), which become stale as soon as children are added or removed, and could cause `syncOperations()` or `SyncJob` to try to "correct" containment. Consider excluding `ldp:contains` from history automatically, or adding a field-level option to exclude fields from history.
 - Relation methods: `associate()` and `disassociate()` (belongs to one), `remove()` (has one), `clone()`, and `enable()`/`disable()`.
 - Errors: `IncompleteDocument`, `ResourceNotFound`, `InvalidModelDefinition`, and `InvalidModelAttributes` (replaced by `InvalidAttributesError`?).
 :::
