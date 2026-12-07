@@ -117,22 +117,21 @@ setRemoteEngine(new SolidEngine({ fetch: authenticatedFetch }));
 const session = await Sync.connect({ user: userProfile });
 ```
 
-The first time users connect to a POD, the data they created before logging in still has local urls, so it can't be pushed as is. Before synchronizing, each local container needs to be mapped to a remote container in the user's POD, and all the local urls rewritten to match. This is what we call the setup.
+The first time users connect to a POD, the data they created before logging in still has local urls, so it can't be pushed as is. Before synchronizing, each local container needs to be mapped to a remote container in the user's POD, and all the local urls rewritten to match. Then, the first synchronization will merge the local data with the data that's already in the POD. These two phases are what we call the setup.
 
-You can trigger this process using the `setup()` method. Keep in mind that it won't upload anything to the POD, so you'll usually want to [synchronize](#synchronizing) right after:
+You can trigger this process using the `setup()` method:
 
 ```ts
 await session.setup();
-await session.synchronize();
 ```
 
-If the user didn't create any data before connecting, there's nothing to rewrite, so the setup will be completed automatically when connecting. Otherwise, it's up to you to decide when to call it.
+If the user didn't create any data before connecting, there's nothing to rewrite, so the first phase will be completed automatically when connecting. Otherwise, it's up to you to decide when to call `setup()`. If the setup is interrupted after migrating local urls (for example, if the first synchronization fails or the device is offline), calling `setup()` again will skip the migration and resume directly from the synchronization phase.
 
-You can check whether the setup has been completed using `Sync.setupCompleted`.
+The setup will be completed once the first synchronization succeeds. This can take a while if the POD already has a lot of data, so you may want to block the application until it's done. You can check the progress using `Sync.setupState`, which will be `null` until local urls have been migrated, `'migrated'` until the first synchronization succeeds, and `'completed'` afterwards. You can also use the `Sync.localUrlsMigrated` and `Sync.setupCompleted` helpers.
 
 ### Synchronizing
 
-Once the setup is completed, you can start the synchronization process:
+Once the setup is completed, you can trigger a synchronization at any time:
 
 ```ts
 await session.synchronize();
@@ -140,7 +139,7 @@ await session.synchronize();
 
 This will pull changes from the POD into the local engine, push local changes to the POD, and merge the CRDT operations of documents modified in both places. It will also register the containers of your models in the user's type indexes, if they aren't registered already.
 
-Local changes will also be synchronized automatically in the background. You can disable this with the `autoPush` option when connecting, or calling `session.setAutoPush(false)`.
+Once the setup is completed, local changes will also be synchronized automatically in the background. You can disable this with the `autoPush` option when connecting, or calling `session.setAutoPush(false)`.
 
 ### Disconnecting
 
@@ -154,7 +153,7 @@ This will cancel any synchronization in progress, and the `reset` option will re
 
 ### State & updates
 
-You can use the `Sync` service to check the state that's persisted between sessions, such as `setupCompleted` and `containerUrls`, as well as the active `session` (which will be `null` when disconnected).
+You can use the `Sync` service to check the state that's persisted between sessions, such as `setupState` and `containerUrls`, as well as the active `session` (which will be `null` when disconnected).
 
 Sessions have their own state, which you can use to show the synchronization status in your application:
 

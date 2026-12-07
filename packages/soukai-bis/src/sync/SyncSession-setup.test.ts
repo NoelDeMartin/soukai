@@ -9,16 +9,26 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 
 import Sync from './Sync';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
-import { connect, postContainerUrls, properties, session, storage, typeIndexes, user } from './testing/helpers';
+import {
+    connect,
+    fakeSyncJob,
+    postContainerUrls,
+    properties,
+    session,
+    storage,
+    typeIndexes,
+    user,
+} from './testing/helpers';
 
 describe('SyncSession setup', () => {
-    it('auto-completes setup when connecting without local models', async () => {
+    it('skips the migration when connecting without local models', async () => {
         // Act
         await connect();
 
         // Assert
-        expect(properties.setupCompleted).toBe(true);
-        expect(storage.setupCompleted).toBe(true);
+        expect(properties.setupState).toBe('migrated');
+        expect(storage.setupState).toBe('migrated');
+        expect(Sync.setupCompleted).toBe(false);
     });
 
     it('restores saved setup completion when connecting', async () => {
@@ -29,11 +39,11 @@ describe('SyncSession setup', () => {
         // Act
         await connect({
             models: [{ model: Post, registration: true }],
-            storageProvider: new FakeSyncStorageProvider({ setupCompleted: true }),
+            storageProvider: new FakeSyncStorageProvider({ setupState: 'completed' }),
         });
 
         // Assert
-        expect(properties.setupCompleted).toBe(true);
+        expect(properties.setupState).toBe('completed');
     });
 
     it('requires setup when connecting with local models', async () => {
@@ -45,11 +55,14 @@ describe('SyncSession setup', () => {
         await connect({ models: [{ model: Post, registration: true }] });
 
         // Assert
-        expect(properties.setupCompleted).toBe(false);
+        expect(properties.setupState).toBeNull();
     });
 
-    it('migrates local models to registered containers', async () => {
+    it('migrates local models to registered containers and runs initial sync', async () => {
         // Arrange
+        const onRun = vi.fn();
+
+        fakeSyncJob({ onRun });
         trackLocalChanges(Post);
         await Post.create({ title: 'Offline' });
         await connect({
@@ -57,17 +70,15 @@ describe('SyncSession setup', () => {
             models: [{ model: Post, registration: true }],
         });
 
-        const synchronize = vi.spyOn(session, 'synchronize');
-
         // Act
         await session.setup();
 
         // Assert
         const posts = await Post.all();
 
-        expect(properties.setupCompleted).toBe(true);
-        expect(storage.setupCompleted).toBe(true);
-        expect(synchronize).not.toHaveBeenCalled();
+        expect(properties.setupState).toBe('completed');
+        expect(storage.setupState).toBe('completed');
+        expect(onRun).toHaveBeenCalledOnce();
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
         expect(session.requireRemoteContainerUrl(Post)).toEqual('https://alice.example/blog/');
         expect(properties.containerUrls).toEqual({
@@ -80,7 +91,7 @@ describe('SyncSession setup', () => {
         expect(posts[0]?.url.startsWith('https://alice.example/blog/')).toBe(true);
     });
 
-    it('tracks local changes when connecting after setup', async () => {
+    it('tracks local changes when connecting without local models', async () => {
         // Act
         await connect({ models: [{ model: Post, registration: true }] });
 
@@ -131,6 +142,7 @@ describe('SyncSession setup', () => {
 
     it('migrates local models to custom containers', async () => {
         // Arrange
+        fakeSyncJob({ failedRegistrations: [Post] });
         trackLocalChanges(Post);
         await Post.create({ title: 'Offline' });
         await connect({
@@ -185,9 +197,41 @@ describe('SyncSession setup', () => {
         });
     });
 
-    it('only migrates local urls', async () => {
+    it('skips migration and sync when setup is already completed', async () => {
         // Arrange
-        const run = vi.spyOn(MigrateLocalUrlsJob.prototype as unknown as { run(): Promise<void> }, 'run');
+        const migrateRun = vi.spyOn(MigrateLocalUrlsJob.prototype as unknown as { run(): Promise<void> }, 'run');
+        const onSyncRun = vi.fn();
+
+        fakeSyncJob({ onRun: onSyncRun });
+        trackLocalChanges(Post);
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
+            models: [{ model: Post, registration: true }],
+        });
+        await session.setup();
+
+        migrateRun.mockClear();
+        onSyncRun.mockClear();
+
+        // Act
+        await session.setup();
+
+        // Assert
+        expect(migrateRun).not.toHaveBeenCalled();
+        expect(onSyncRun).not.toHaveBeenCalled();
+        expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
+    });
+
+    it('skips migration and runs sync when resuming setup after migration', async () => {
+        // Arrange
+        fakeSyncJob({
+            onRun: (job) => {
+                job.completed.catch(() => null);
+
+                throw new Error('Sync failed');
+            },
+        });
 
         trackLocalChanges(Post);
         await Post.create({ title: 'Offline' });
@@ -197,12 +241,23 @@ describe('SyncSession setup', () => {
         });
         await session.setup();
 
+        expect(properties.setupState).toBe('migrated');
+
+        vi.restoreAllMocks();
+
+        const migrateRun = vi.spyOn(MigrateLocalUrlsJob.prototype as unknown as { run(): Promise<void> }, 'run');
+        const onSyncRun = vi.fn();
+
+        fakeSyncJob({ onRun: onSyncRun });
+
         // Act
         await session.setup();
 
         // Assert
-        expect(run).toHaveBeenCalledOnce();
-        expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
+        expect(migrateRun).not.toHaveBeenCalled();
+        expect(onSyncRun).toHaveBeenCalledOnce();
+        expect(properties.setupState).toBe('completed');
+        expect(storage.setupState).toBe('completed');
     });
 
     it('waits for running setups when disconnecting', async () => {
@@ -228,8 +283,8 @@ describe('SyncSession setup', () => {
         const posts = await Post.all();
 
         expect(session.connected).toBe(false);
-        expect(Sync.setupCompleted).toBe(false);
-        expect(properties.setupCompleted).toBe(false);
+        expect(Sync.setupState).toBeNull();
+        expect(properties.setupState).toBeNull();
         expect(posts[0]?.url.startsWith('local://')).toBe(true);
     });
 
@@ -251,14 +306,14 @@ describe('SyncSession setup', () => {
 
         // Assert
         expect(session.connected).toBe(false);
-        expect(properties.setupCompleted).toBe(false);
+        expect(properties.setupState).toBeNull();
     });
 
     it('finds type indexes from the user profile by default', async () => {
         // Arrange
         const privateTypeIndexUrl = 'https://alice.example/settings/privateTypeIndex';
 
-        FakeServer.respondOnce(
+        FakeServer.respond(
             privateTypeIndexUrl,
             `
                 @prefix solid: <http://www.w3.org/ns/solid/terms#> .
@@ -272,6 +327,7 @@ describe('SyncSession setup', () => {
             `,
         );
 
+        fakeSyncJob();
         trackLocalChanges(Post);
         await Post.create({ title: 'Offline' });
         await connect({
@@ -355,7 +411,7 @@ describe('SyncSession setup', () => {
         expect(containerUrls).toEqual({});
     });
 
-    it('returns empty default setup container urls without fetching type indexes after setup', async () => {
+    it('returns empty default setup container urls without fetching type indexes after migration', async () => {
         // Arrange
         const findTypeIndexes = vi.fn(typeIndexes([[Post, 'https://alice.example/blog/']]));
 

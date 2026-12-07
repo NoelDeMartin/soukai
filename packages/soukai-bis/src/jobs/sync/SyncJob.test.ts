@@ -612,6 +612,43 @@ describe('SyncJob', () => {
         expect(result.documentsWithErrors.size).toBe(1);
     });
 
+    it('stops pushing local documents when cancelled', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrls = Array.from({ length: 5 }, () => fakeDocumentUrl({ containerUrl }));
+        const job = new SyncJob({
+            ...config,
+            concurrency: 1,
+            applicationModels: [{ model: User, registration: true }],
+        });
+        let cancelled = Promise.resolve();
+
+        for (const documentUrl of documentUrls) {
+            await createUnsyncedDocument(
+                localEngine,
+                documentUrl,
+                await quadsToJsonLD(turtleToQuadsSync(syncFixture('person.ttl', { documentUrl }))),
+            );
+        }
+
+        FakeServer.spy((request) => {
+            if (request.method === 'PATCH' && documentUrls.includes(request.url) && !job.cancellationRequested) {
+                cancelled = job.cancel();
+            }
+        });
+
+        // Act
+        await job.process();
+        await cancelled;
+
+        // Assert
+        const pushedUrls = documentUrls.filter((url) => FakeServer.getRequests('PATCH', url).length > 0);
+
+        expect(job.cancelled).toBe(true);
+        expect(pushedUrls).toHaveLength(1);
+    });
+
     it('ignores non-RDF resources declared in container metadata', async () => {
         // Arrange
         const storageUrl = config.userProfile.storageUrls[0];

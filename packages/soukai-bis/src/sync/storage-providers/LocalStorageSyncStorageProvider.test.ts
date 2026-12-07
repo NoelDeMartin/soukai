@@ -17,7 +17,7 @@ describe('LocalStorageSyncStorageProvider', () => {
         const provider = new LocalStorageSyncStorageProvider();
 
         // Assert
-        expect(provider.getSetupCompleted()).toBe(false);
+        expect(provider.getSetupState()).toBeNull();
         expect(provider.getContainerUrls()).toEqual({});
         expect(provider.getExternalSources()).toEqual([]);
     });
@@ -30,7 +30,7 @@ describe('LocalStorageSyncStorageProvider', () => {
         const provider = new LocalStorageSyncStorageProvider();
 
         // Act
-        provider.setSetupCompleted(true);
+        provider.setSetupState('migrated');
         provider.setContainerUrls(containerUrls);
         provider.setExternalSources([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
 
@@ -40,9 +40,9 @@ describe('LocalStorageSyncStorageProvider', () => {
         expect([...storage.items.keys()].sort()).toEqual([
             'soukai-sync:containerUrls',
             'soukai-sync:externalSources',
-            'soukai-sync:setupCompleted',
+            'soukai-sync:setupState',
         ]);
-        expect(restoredProvider.getSetupCompleted()).toBe(true);
+        expect(restoredProvider.getSetupState()).toBe('migrated');
         expect(restoredProvider.getContainerUrls()).toEqual(containerUrls);
         expect(restoredProvider.getExternalSources()).toEqual([
             { containerUrl: 'https://bob.example/posts/', models: [Post] },
@@ -54,32 +54,32 @@ describe('LocalStorageSyncStorageProvider', () => {
         const provider = new LocalStorageSyncStorageProvider({ namespace: 'my-app' });
 
         // Act
-        provider.setSetupCompleted(true);
+        provider.setSetupState('completed');
 
         // Assert
-        expect([...storage.items.keys()]).toEqual(['my-app:setupCompleted']);
-        expect(new LocalStorageSyncStorageProvider().getSetupCompleted()).toBe(false);
+        expect([...storage.items.keys()]).toEqual(['my-app:setupState']);
+        expect(new LocalStorageSyncStorageProvider().getSetupState()).toBeNull();
     });
 
     it('ignores corrupted state', () => {
         // Arrange
-        storage.items.set('soukai-sync:setupCompleted', '{not json');
+        storage.items.set('soukai-sync:setupState', '{not json');
 
         const provider = new LocalStorageSyncStorageProvider();
 
         // Assert
-        expect(provider.getSetupCompleted()).toBe(false);
+        expect(provider.getSetupState()).toBeNull();
     });
 
     it('ignores state with unexpected shapes', () => {
         // Arrange
         const provider = new LocalStorageSyncStorageProvider();
 
-        Storage.set('soukai-sync:setupCompleted', 'yes');
+        Storage.set('soukai-sync:setupState', 'yes');
         Storage.set('soukai-sync:containerUrls', null);
 
         // Assert
-        expect(provider.getSetupCompleted()).toBe(false);
+        expect(provider.getSetupState()).toBeNull();
         expect(provider.getContainerUrls()).toEqual({});
     });
 
@@ -126,7 +126,7 @@ describe('LocalStorageSyncStorageProvider', () => {
         // Arrange
         const provider = new LocalStorageSyncStorageProvider();
 
-        provider.setSetupCompleted(true);
+        provider.setSetupState('completed');
         provider.setExternalSources([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
 
         // Act

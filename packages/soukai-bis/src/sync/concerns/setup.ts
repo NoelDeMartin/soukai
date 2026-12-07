@@ -70,14 +70,14 @@ async function migrateLocalUrls(
     await dispatch(new MigrateLocalUrlsJob({ ...objectWithout(options, ['containerUrls']), migrations }));
 }
 
-async function completeSetup(session: SyncSession): Promise<void> {
+async function completeMigration(session: SyncSession): Promise<void> {
     const service = invaded(session).service;
 
-    if (!session.isActive() || service.setupCompleted) {
+    if (!session.isActive() || service.localUrlsMigrated) {
         return;
     }
 
-    await invade(service, ['completeSetup']).completeSetup();
+    await invade(service, ['completeMigration']).completeMigration();
 
     for (const syncModel of invaded(session).getRegisteredModels()) {
         if (service.containerUrls[syncModel.model.modelName]) {
@@ -98,20 +98,20 @@ async function findSetupContainerUrls(session: SyncSession): Promise<Record<stri
     return findContainerUrls(session, [...publicTypeIndexes, ...privateTypeIndexes]);
 }
 
-export async function requiresSetup(): Promise<boolean> {
+export async function requiresMigration(): Promise<boolean> {
     const containerUrls = await requireLocalEngine().getContainerUrls();
 
     return containerUrls.some(isLocalUrl);
 }
 
-export async function autoSetup(session: SyncSession): Promise<void> {
+export async function autoCompleteMigration(session: SyncSession): Promise<void> {
     const service = invaded(session).service;
 
-    if (service.setupCompleted || (await requiresSetup()) || session.disconnecting) {
+    if (service.localUrlsMigrated || (await requiresMigration()) || session.disconnecting) {
         return;
     }
 
-    await invade(service, ['completeSetup']).completeSetup();
+    await invade(service, ['completeMigration']).completeMigration();
 }
 
 export async function getDefaultSetupContainerUrls(session: SyncSession): Promise<SetupContainerUrls> {
@@ -132,7 +132,7 @@ export async function getDefaultSetupContainerUrls(session: SyncSession): Promis
     );
 }
 
-export async function runSetup(session: SyncSession, options: SetupOptions = {}): Promise<void> {
+export async function runSetupMigration(session: SyncSession, options: SetupOptions = {}): Promise<void> {
     const defaultContainerUrls = await findSetupContainerUrls(session);
 
     if (!defaultContainerUrls) {
@@ -143,5 +143,5 @@ export async function runSetup(session: SyncSession, options: SetupOptions = {})
 
     await migrateLocalUrls(session, containerUrls, options);
     await setContainerUrls(session, containerUrls);
-    await completeSetup(session);
+    await completeMigration(session);
 }

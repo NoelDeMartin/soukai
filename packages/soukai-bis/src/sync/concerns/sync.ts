@@ -187,6 +187,8 @@ export async function runSync(session: SyncSession): Promise<void> {
             session,
             findContainerUrls(session, result.typeIndexes, result.modelsWithFailedRegistration),
         );
+
+        await invade(invaded(session).service, ['completeSetup']).completeSetup();
     } catch (error) {
         syncError = error;
         invaded(session).previousSyncPendingChangesets = await requireLocalEngine().getLocalChangesets();

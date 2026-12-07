@@ -65,12 +65,39 @@ describe('SyncSession local changes', () => {
         expect(properties.localChangesCount).toBe(1);
     });
 
+    it('does not push local changes automatically until the setup is completed', async () => {
+        // Arrange
+        fakeSyncJob();
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupState: 'migrated',
+            autoPush: true,
+            models: [{ model: Post, registration: true }],
+        });
+
+        const synchronize = vi.spyOn(session, 'synchronize');
+
+        vi.useFakeTimers();
+
+        // Act
+        await Post.create({ title: 'Hello' });
+        await session.refreshLocalChanges();
+        session.setOnline(false);
+        session.setOnline(true);
+        await vi.advanceTimersByTimeAsync(1000);
+
+        // Assert
+        expect(synchronize).not.toHaveBeenCalled();
+    });
+
     it('pushes local changes automatically', async () => {
         // Arrange
         fakeSyncJob();
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
+            setupState: 'completed',
             autoPush: true,
             models: [{ model: Post, registration: true }],
         });
@@ -94,6 +121,7 @@ describe('SyncSession local changes', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
+            setupState: 'completed',
             autoPush: true,
             online: false,
             models: [{ model: Post, registration: true }],

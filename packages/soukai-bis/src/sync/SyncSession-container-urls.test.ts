@@ -34,8 +34,8 @@ describe('SyncSession container urls', () => {
         await connect({
             models: [{ model: Post, registration: true }],
             storageProvider: {
-                getSetupCompleted: async () => true,
-                setSetupCompleted: () => null,
+                getSetupState: async () => 'completed' as const,
+                setSetupState: () => null,
                 getContainerUrls: async () => containerUrls,
                 setContainerUrls: () => null,
                 getExternalSources: async () => [],

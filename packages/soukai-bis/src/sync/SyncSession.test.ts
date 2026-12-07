@@ -12,7 +12,7 @@ import Sync from './Sync';
 import type { ModelContainerUrls, SyncSessionConfig } from './SyncSession';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
 import FakeUserProfileManager from './testing/FakeUserProfileManager';
-import { connect, fakeSyncJob, postContainerUrls, properties, session, user } from './testing/helpers';
+import { connect, fakeSyncJob, postContainerUrls, properties, session, storage, user } from './testing/helpers';
 
 describe('SyncSession', () => {
     it('passes synced models, type index creation and conflict resolvers to sync jobs', async () => {
@@ -121,6 +121,34 @@ describe('SyncSession', () => {
         expect(onSyncFailed).toHaveBeenCalledWith(error);
         expect(properties.error).toBe(error);
         expect(session.syncing).toBe(false);
+    });
+
+    it('completes the setup once the first sync succeeds', async () => {
+        // Arrange
+        fakeSyncJob({
+            onRun: (job) => {
+                job.completed.catch(() => null);
+
+                throw new Error('Sync failed');
+            },
+        });
+
+        await connect();
+        await session.synchronize();
+
+        const stateAfterFailure = Sync.setupState;
+
+        vi.restoreAllMocks();
+        fakeSyncJob();
+
+        // Act
+        await session.synchronize();
+
+        // Assert
+        expect(stateAfterFailure).toBe('migrated');
+        expect(Sync.setupCompleted).toBe(true);
+        expect(storage.setupState).toBe('completed');
+        expect(properties.setupState).toBe('completed');
     });
 
     it('keeps the offline status when syncs fail', async () => {
@@ -239,6 +267,7 @@ describe('SyncSession', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
+            setupState: 'completed',
             autoPush: false,
             models: [{ model: Post, registration: true }],
         });
@@ -264,6 +293,7 @@ describe('SyncSession', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
+            setupState: 'completed',
             autoPush: true,
             models: [{ model: Post, registration: true }],
         });
@@ -324,7 +354,7 @@ describe('SyncSession', () => {
         const localContainerUrl = Post.defaultContainerUrl;
         const source = { containerUrl: 'https://bob.example/posts/', models: [Post] };
         const storageProvider = new FakeSyncStorageProvider({
-            setupCompleted: true,
+            setupState: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
             externalSources: [source],
         });
@@ -345,10 +375,10 @@ describe('SyncSession', () => {
         expect(tracksLocalChanges(Post)).toBe(false);
         expect(remoteContainerUrl).toEqual('https://alice.example/blog/');
         expect(Post.defaultContainerUrl).toEqual(localContainerUrl);
-        expect(Sync.setupCompleted).toBe(false);
+        expect(Sync.setupState).toBeNull();
         expect(Sync.containerUrls).toEqual({});
         expect(Sync.externalSources).toEqual([]);
-        expect(storageProvider.setupCompleted).toBe(false);
+        expect(storageProvider.setupState).toBeNull();
         expect(storageProvider.containerUrls).toEqual({});
         expect(storageProvider.externalSources).toEqual([]);
     });
@@ -356,7 +386,7 @@ describe('SyncSession', () => {
     it('does not reset state from stale sessions', async () => {
         // Arrange
         const storageProvider = new FakeSyncStorageProvider({
-            setupCompleted: true,
+            setupState: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
         });
 
@@ -373,14 +403,14 @@ describe('SyncSession', () => {
         // Assert
         expect(Sync.session).toBe(session);
         expect(Sync.setupCompleted).toBe(true);
-        expect(storageProvider.setupCompleted).toBe(true);
+        expect(storageProvider.setupState).toBe('completed');
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
     });
 
     it('does not reset state from stale sessions after newer sessions disconnect', async () => {
         // Arrange
         const storageProvider = new FakeSyncStorageProvider({
-            setupCompleted: true,
+            setupState: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
         });
 
@@ -398,14 +428,14 @@ describe('SyncSession', () => {
         // Assert
         expect(Sync.session).toBeNull();
         expect(Sync.setupCompleted).toBe(true);
-        expect(storageProvider.setupCompleted).toBe(true);
+        expect(storageProvider.setupState).toBe('completed');
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
     });
 
     it('resets state before ending sessions', async () => {
         // Arrange
         let setupCompletedWhenEnded: boolean | null = null;
-        const storageProvider = new FakeSyncStorageProvider({ setupCompleted: true });
+        const storageProvider = new FakeSyncStorageProvider({ setupState: 'completed' });
 
         await connect({ storageProvider, models: [{ model: Post, registration: true }] });
 
@@ -421,7 +451,7 @@ describe('SyncSession', () => {
     it('keeps state when disconnecting', async () => {
         // Arrange
         const storageProvider = new FakeSyncStorageProvider({
-            setupCompleted: true,
+            setupState: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
         });
 
@@ -433,7 +463,7 @@ describe('SyncSession', () => {
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
         expect(Sync.setupCompleted).toBe(true);
-        expect(storageProvider.setupCompleted).toBe(true);
+        expect(storageProvider.setupState).toBe('completed');
         expect(storageProvider.containerUrls.Post?.default).toEqual('https://alice.example/blog/');
     });
 

@@ -8,7 +8,7 @@ import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import type { ModelConstructor, ModelWithUrl } from 'soukai-bis/models/types';
 import { newModelContainerUrls } from 'soukai-bis/sync/concerns/container-urls';
 import Sync from 'soukai-bis/sync/Sync';
-import type { SyncBootConfig } from 'soukai-bis/sync/Sync';
+import type { SyncBootConfig, SyncSetupState } from 'soukai-bis/sync/Sync';
 import type SyncSession from 'soukai-bis/sync/SyncSession';
 import type {
     ModelContainerUrls,
@@ -63,12 +63,14 @@ export async function connect(
             findTypeIndexes?: () => Promise<SyncTypeIndexes>;
             containerUrls?: Record<string, ModelContainerUrls>;
             externalSources?: ExternalSource[];
+            setupState?: SyncSetupState | null;
         } = {},
 ): Promise<SyncSession> {
     const {
         findTypeIndexes,
         containerUrls,
         externalSources,
+        setupState,
         storageProvider,
         models,
         user: sessionUser,
@@ -77,7 +79,7 @@ export async function connect(
     } = config;
 
     properties = {};
-    storage = new FakeSyncStorageProvider({ containerUrls, externalSources });
+    storage = new FakeSyncStorageProvider({ containerUrls, externalSources, setupState });
 
     await Sync.boot({ storageProvider: storageProvider ?? storage, models });
 

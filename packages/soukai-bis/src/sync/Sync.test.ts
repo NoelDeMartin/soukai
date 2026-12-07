@@ -43,7 +43,7 @@ describe('Sync', () => {
 
         // Act
         await Sync.boot({
-            storageProvider: new FakeSyncStorageProvider({ setupCompleted: true, containerUrls }),
+            storageProvider: new FakeSyncStorageProvider({ setupState: 'completed', containerUrls }),
             models: [{ model: Post, registration: true }],
         });
 

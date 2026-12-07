@@ -17,14 +17,16 @@ import { discardExternalSource } from './concerns/external-sources';
 import SyncSession from './SyncSession';
 import type { SyncListener, SyncSessionConfig } from './SyncSession';
 
+export type SyncSetupState = 'migrated' | 'completed';
+
 export interface SyncServiceListener extends SyncListener {
     onSessionStarted?(session: SyncSession): unknown;
     onSessionEnded?(session: SyncSession): unknown;
 }
 
 export interface SyncStorageProvider {
-    getSetupCompleted(): boolean | Promise<boolean>;
-    setSetupCompleted(setupCompleted: boolean): unknown;
+    getSetupState(): SyncSetupState | null | Promise<SyncSetupState | null>;
+    setSetupState(setupState: SyncSetupState | null): unknown;
     getContainerUrls(): Record<string, ModelContainerUrls> | Promise<Record<string, ModelContainerUrls>>;
     setContainerUrls(containerUrls: Record<string, ModelContainerUrls>): unknown;
     getExternalSources(): ExternalSource[] | Promise<ExternalSource[]>;
@@ -43,7 +45,7 @@ export class SyncService {
     private _storageProvider: SyncStorageProvider | null = null;
     private _models: SyncApplicationModel[] = [];
     private _fixMalformedAttributes = false;
-    private _setupCompleted = false;
+    private _setupState: SyncSetupState | null = null;
     private _containerUrls: Record<string, ModelContainerUrls> = {};
     private _externalSources: ExternalSource[] = [];
     private _localContainerUrls = new Map<ModelConstructor, string>();
@@ -68,8 +70,16 @@ export class SyncService {
         return this._fixMalformedAttributes;
     }
 
+    public get setupState(): SyncSetupState | null {
+        return this._setupState;
+    }
+
+    public get localUrlsMigrated(): boolean {
+        return this._setupState !== null;
+    }
+
     public get setupCompleted(): boolean {
-        return this._setupCompleted;
+        return this._setupState === 'completed';
     }
 
     public get containerUrls(): Record<string, ModelContainerUrls> {
@@ -85,7 +95,7 @@ export class SyncService {
             throw new SoukaiError("Sync can't be booted while a session is running");
         }
 
-        const setupCompleted = await config.storageProvider.getSetupCompleted();
+        const setupState = await config.storageProvider.getSetupState();
         const containerUrls = await config.storageProvider.getContainerUrls();
         const externalSources = await config.storageProvider.getExternalSources();
 
@@ -94,7 +104,7 @@ export class SyncService {
         this._storageProvider = config.storageProvider;
         this._models = [...(config.models ?? [])];
         this._fixMalformedAttributes = config.fixMalformedAttributes ?? false;
-        this._setupCompleted = setupCompleted;
+        this._setupState = setupState;
         this._containerUrls = { ...containerUrls };
         this._externalSources = [...externalSources];
 
@@ -104,7 +114,7 @@ export class SyncService {
             }
         }
 
-        if (!setupCompleted) {
+        if (!this.localUrlsMigrated) {
             return;
         }
 
@@ -202,22 +212,35 @@ export class SyncService {
         return this._models.filter((syncModel) => !!syncModel.registration);
     }
 
-    protected async completeSetup(): Promise<void> {
-        if (this._setupCompleted) {
+    protected async completeMigration(): Promise<void> {
+        if (this.localUrlsMigrated) {
             return;
         }
 
-        this._setupCompleted = true;
         this.trackLocalChanges(this._models.map(({ model }) => model));
 
-        await this.storageProvider.setSetupCompleted(true);
-        await this.emit('onUpdated', { setupCompleted: true });
+        await this.updateSetupState('migrated');
+    }
+
+    protected async completeSetup(): Promise<void> {
+        if (!this.localUrlsMigrated || this.setupCompleted) {
+            return;
+        }
+
+        await this.updateSetupState('completed');
+    }
+
+    protected async updateSetupState(setupState: SyncSetupState): Promise<void> {
+        this._setupState = setupState;
+
+        await this.storageProvider.setSetupState(setupState);
+        await this.emit('onUpdated', { setupState });
     }
 
     protected async resetState(): Promise<void> {
         const previousContainerUrls = this._containerUrls;
 
-        this._setupCompleted = false;
+        this._setupState = null;
         this._containerUrls = {};
         this._externalSources = [];
 
@@ -227,10 +250,10 @@ export class SyncService {
 
         this._models.forEach(({ model }) => stopTrackingLocalChanges(model));
 
-        await this.storageProvider.setSetupCompleted(false);
+        await this.storageProvider.setSetupState(null);
         await this.storageProvider.setContainerUrls({});
         await this.storageProvider.setExternalSources([]);
-        await this.emit('onUpdated', { setupCompleted: false, containerUrls: {}, externalSources: [] });
+        await this.emit('onUpdated', { setupState: null, containerUrls: {}, externalSources: [] });
 
         for (const { model } of this.getRegisteredModels()) {
             if (!previousContainerUrls[model.modelName]) {

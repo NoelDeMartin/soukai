@@ -71,9 +71,17 @@ export default class IndexedDBEngine extends LocalEngine {
                     status: this.getDocumentStatus(url, quads),
                 });
 
+                if (url.endsWith('/')) {
+                    await transaction.objectStore('containers').put({ url });
+                }
+
                 return this.writeLocalChanges(transaction, url, containerUrl, options?.localChanges);
             },
         );
+
+        if (url.endsWith('/')) {
+            await this.containersIndexCache?.then((index) => index.add(url));
+        }
 
         localChangesUpdated && (await this.emitLocalChangesUpdated());
 

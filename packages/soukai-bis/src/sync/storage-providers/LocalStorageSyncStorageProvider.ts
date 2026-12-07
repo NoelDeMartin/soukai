@@ -3,9 +3,9 @@ import { restoreExternalSource, serializeExternalSource } from 'soukai-bis/jobs/
 import type { ExternalSource, SerializedExternalSource } from 'soukai-bis/jobs/sync/external-sources';
 import { getNamespace } from 'soukai-bis/lib/namespace';
 import type { ModelContainerUrls } from 'soukai-bis/sync/concerns/container-urls';
-import type { SyncStorageProvider } from 'soukai-bis/sync/Sync';
+import type { SyncSetupState, SyncStorageProvider } from 'soukai-bis/sync/Sync';
 
-type SyncStateKey = 'setupCompleted' | 'containerUrls' | 'externalSources';
+type SyncStateKey = 'setupState' | 'containerUrls' | 'externalSources';
 
 export interface LocalStorageSyncStorageProviderOptions {
     namespace?: string;
@@ -18,12 +18,14 @@ export default class LocalStorageSyncStorageProvider implements SyncStorageProvi
         this.namespace = options.namespace ?? `${getNamespace()}-sync`;
     }
 
-    public getSetupCompleted(): boolean {
-        return this.get<unknown>('setupCompleted', false) === true;
+    public getSetupState(): SyncSetupState | null {
+        const setupState = this.get<unknown>('setupState', null);
+
+        return setupState === 'migrated' || setupState === 'completed' ? setupState : null;
     }
 
-    public setSetupCompleted(setupCompleted: boolean): void {
-        this.set('setupCompleted', setupCompleted);
+    public setSetupState(setupState: SyncSetupState | null): void {
+        this.set('setupState', setupState);
     }
 
     public getContainerUrls(): Record<string, ModelContainerUrls> {

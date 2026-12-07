@@ -36,6 +36,8 @@ export default abstract class Job<
 
             const result = await this.run();
 
+            this.assertNotCancelled(result as unknown as PartialResult);
+
             await this.updateProgress();
 
             this._completed.resolve(result);

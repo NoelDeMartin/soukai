@@ -1102,8 +1102,12 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
                 try {
                     const localChanges = currentLocalChanges[documentUrl] ?? null;
-                    const start = new Date();
-                    const syncResult = await this.syncLocalDocument(localDocument, localChanges);
+                    let start = new Date();
+                    const syncResult = await this.syncSemaphore.run(() => {
+                        start = new Date();
+
+                        return this.syncLocalDocument(localDocument, localChanges);
+                    });
                     const end = new Date();
 
                     if (!syncResult) {

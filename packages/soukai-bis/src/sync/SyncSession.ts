@@ -25,11 +25,11 @@ import {
 import type { ModelContainerUrls } from './concerns/container-urls';
 import { updateLocalChanges } from './concerns/local-changes';
 import { getDefaultOnlineStatus } from './concerns/online';
-import { autoSetup, getDefaultSetupContainerUrls, runSetup } from './concerns/setup';
+import { autoCompleteMigration, getDefaultSetupContainerUrls, runSetupMigration } from './concerns/setup';
 import type { SetupContainerUrls, SetupOptions } from './concerns/setup';
 import { runSync } from './concerns/sync';
 import type { SyncTypeIndexes } from './concerns/sync';
-import type { SyncService } from './Sync';
+import type { SyncService, SyncSetupState } from './Sync';
 import SyncProfileManager from './SyncProfileManager';
 
 export type { ModelContainerUrls } from './concerns/container-urls';
@@ -42,7 +42,7 @@ export interface SyncProperties {
     syncing: boolean;
     localChangesCount: number;
     error: unknown;
-    setupCompleted: boolean;
+    setupState: SyncSetupState | null;
     containerUrls: Record<string, ModelContainerUrls>;
     externalSources: ExternalSource[];
     activeJob: SyncJob | null;
@@ -189,7 +189,7 @@ export default class SyncSession {
             this.pushLocalChanges.cancel();
         }
 
-        if (online && !wasOnline && this.autoPush && this._localChangesCount > 0) {
+        if (online && !wasOnline && this.autoPush && this.service.setupCompleted && this._localChangesCount > 0) {
             this.pushLocalChanges();
         }
     }
@@ -204,11 +204,17 @@ export default class SyncSession {
 
     public async setup(options: SetupOptions = {}): Promise<void> {
         await this.asyncLock.run(async () => {
-            if (!this.isActive()) {
+            if (!this.isActive() || this.service.setupCompleted) {
                 return;
             }
 
-            await runSetup(this, options);
+            if (!this.service.localUrlsMigrated) {
+                await runSetupMigration(this, options);
+            }
+
+            if (this.canSynchronize()) {
+                await runSync(this);
+            }
         });
     }
 
@@ -244,7 +250,7 @@ export default class SyncSession {
                 return;
             }
 
-            await autoSetup(this);
+            await autoCompleteMigration(this);
 
             if (this.disconnecting) {
                 return;
@@ -259,7 +265,7 @@ export default class SyncSession {
                 syncing: false,
                 localChangesCount: 0,
                 error: null,
-                setupCompleted: this.service.setupCompleted,
+                setupState: this.service.setupState,
                 containerUrls: this.service.containerUrls,
                 externalSources: this.service.externalSources,
                 activeJob: null,
@@ -286,7 +292,7 @@ export default class SyncSession {
     }
 
     protected canSynchronize(): boolean {
-        return this.isActive() && this.service.setupCompleted && this.online && !this.syncing;
+        return this.isActive() && this.service.localUrlsMigrated && this.online && !this.syncing;
     }
 
     protected async emit<TEvent extends keyof SyncListener>(
@@ -365,7 +371,8 @@ export default class SyncSession {
             this.unsubscribers.push(
                 model.on(
                     'created',
-                    ({ model: instance }) => this.service.setupCompleted && trackUnlistedContainerUrls(this, instance),
+                    ({ model: instance }) =>
+                        this.service.localUrlsMigrated && trackUnlistedContainerUrls(this, instance),
                 ),
             );
         }

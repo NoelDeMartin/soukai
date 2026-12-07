@@ -142,14 +142,14 @@ export async function initializeContainerUrls(session: SyncSession, syncModel: S
     const containerUrls = invaded(session).service.containerUrls[syncModel.model.modelName];
 
     if (containerUrls) {
-        if (invaded(session).service.setupCompleted) {
+        if (invaded(session).service.localUrlsMigrated) {
             syncModel.model.defaultContainerUrl = containerUrls.default;
         }
 
         return;
     }
 
-    if (!invaded(session).service.setupCompleted) {
+    if (!invaded(session).service.localUrlsMigrated) {
         return;
     }
 

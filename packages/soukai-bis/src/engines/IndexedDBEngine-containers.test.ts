@@ -48,6 +48,26 @@ describe('IndexedDBEngine containers', () => {
         });
     });
 
+    it('reads created containers without children', async () => {
+        // Arrange
+        const parentUrl = fakeContainerUrl();
+        const containerUrl = fakeContainerUrl({ baseUrl: parentUrl });
+
+        await engine.createDocument(containerUrl, {
+            '@id': containerUrl,
+            '@type': [LDP_CONTAINER, LDP_BASIC_CONTAINER],
+            [LDP_CONTAINS]: { '@id': fakeDocumentUrl({ containerUrl }) },
+        });
+
+        // Act
+        const container = await new IndexedDBEngine().readDocumentIfExists(containerUrl, {
+            includeEmptyDocuments: true,
+        });
+
+        // Assert
+        expect(container?.url).toEqual(containerUrl);
+    });
+
     it('creates containers with meta', async () => {
         // Arrange
         const parentUrl = fakeContainerUrl();

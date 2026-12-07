@@ -1,30 +1,30 @@
 import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
-import type { SyncStorageProvider } from 'soukai-bis/sync/Sync';
+import type { SyncSetupState, SyncStorageProvider } from 'soukai-bis/sync/Sync';
 import type { ModelContainerUrls } from 'soukai-bis/sync/SyncSession';
 
 export default class FakeSyncStorageProvider implements SyncStorageProvider {
-    public setupCompleted: boolean;
+    public setupState: SyncSetupState | null;
     public containerUrls: Record<string, ModelContainerUrls>;
     public externalSources: ExternalSource[];
 
     constructor(
         options: {
-            setupCompleted?: boolean;
+            setupState?: SyncSetupState | null;
             containerUrls?: Record<string, ModelContainerUrls>;
             externalSources?: ExternalSource[];
         } = {},
     ) {
-        this.setupCompleted = options.setupCompleted ?? false;
+        this.setupState = options.setupState ?? null;
         this.containerUrls = options.containerUrls ?? {};
         this.externalSources = options.externalSources ?? [];
     }
 
-    public getSetupCompleted(): boolean {
-        return this.setupCompleted;
+    public getSetupState(): SyncSetupState | null {
+        return this.setupState;
     }
 
-    public setSetupCompleted(setupCompleted: boolean): void {
-        this.setupCompleted = setupCompleted;
+    public setSetupState(setupState: SyncSetupState | null): void {
+        this.setupState = setupState;
     }
 
     public getContainerUrls(): Record<string, ModelContainerUrls> {
