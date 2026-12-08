@@ -257,6 +257,56 @@ describe('SyncJob', () => {
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(3, containerUrl, expect.anything());
     });
 
+    it('preserves remote last modified date when re-syncing without remote updates', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const oldLastModifiedAt = new Date('2023-01-01T00:00:00.000Z');
+        const newLastModifiedAt = new Date('2023-01-02T00:00:00.000Z');
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({
+                instanceContainer: containerUrl,
+                forClass: [expandIRI('foaf:Person')],
+            }),
+        ];
+
+        await localEngine.createDocument(documentUrl, turtleToQuadsSync(syncFixture('person.ttl', { documentUrl })), {
+            lastModifiedAt: oldLastModifiedAt,
+        });
+
+        FakeServer.respond(containerUrl, containerTurtle({ [documentUrl]: { lastModifiedAt: newLastModifiedAt } }));
+        FakeServer.respond(
+            documentUrl,
+            FakeResponse.success(syncFixture('person.ttl'), {
+                'Last-Modified': newLastModifiedAt.toUTCString(),
+            }),
+        );
+
+        // Act - First sync
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: true }],
+        });
+
+        // Assert - First sync
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(2);
+        expect(FakeServer.fetch).toHaveBeenNthCalledWith(1, containerUrl, expect.anything());
+        expect(FakeServer.fetch).toHaveBeenNthCalledWith(2, documentUrl, expect.anything());
+        expect((await localEngine.getDocumentsLastModifiedAt())[documentUrl]).toEqual(newLastModifiedAt);
+
+        // Act - Subsequent sync
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: true }],
+        });
+
+        // Assert - Subsequent sync
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
+        expect(FakeServer.fetch).toHaveBeenNthCalledWith(3, containerUrl, expect.anything());
+    });
+
     it('syncs new local resources', async () => {
         // Arrange
         const storageUrl = config.userProfile.storageUrls[0];

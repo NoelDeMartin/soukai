@@ -743,7 +743,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                     const end = new Date();
 
                     pulledDocument = applyOperationsToDocument(remoteDocument, pulledDocumentUpdates);
-                    lastModifiedAt = this.getDocumentLastModifiedAt(start, end, response);
+                    lastModifiedAt = this.getDocumentLastModifiedAt(start, end, response ?? remoteDocument);
                 } else {
                     lastModifiedAt = remoteDocument.url.endsWith('/')
                         ? this.deferPulledFilesLastModifiedAt(
@@ -1414,11 +1414,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         const updatedRemoteOperations = await this.getDocumentOperations(updatedRemoteDocument, resourceUrls);
 
         const lastModifiedAt = localDocument.url.endsWith('/')
-            ? this.deferPulledFilesLastModifiedAt(
-                  localDocument.url,
-                  this.getContainerLastModifiedAt(response) ?? this.getContainerLastModifiedAt(remoteDocument),
-              )
-            : this.getDocumentLastModifiedAt(start, end, response);
+            ? this.deferPulledFilesLastModifiedAt(localDocument.url, this.getContainerLastModifiedAt(remoteDocument))
+            : this.getDocumentLastModifiedAt(start, end, response ?? remoteDocument);
 
         const localUpdates = await getSyncDocumentOperations({
             resourceUrls,
@@ -1573,31 +1570,24 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         return getBackfillOperations(remoteDocument, remoteOperations, [url], this.syncedModels).length > 0;
     }
 
-    private getDocumentLastModifiedAt(
-        start: Date,
-        end: Date,
-        remoteDocument: SolidDocument | SolidResponse | null,
-    ): Date {
+    private getDocumentLastModifiedAt(start: Date, end: Date, remoteDocument: SolidDocument | SolidResponse): Date {
         const lastModifiedAt =
             remoteDocument instanceof SolidDocument
                 ? remoteDocument.getLastModified()
-                : parseDate(remoteDocument?.headers.get('last-modified'));
+                : parseDate(remoteDocument.headers.get('last-modified'));
 
         if (lastModifiedAt) {
             return lastModifiedAt;
         }
 
         const duration = end.getTime() - start.getTime();
-        const requestDate = parseDate(remoteDocument?.headers.get('Date')) ?? start;
+        const requestDate = parseDate(remoteDocument.headers.get('Date')) ?? start;
 
         return new Date(requestDate.getTime() + duration);
     }
 
-    private getContainerLastModifiedAt(remoteDocument: SolidDocument | SolidResponse | null): Date | null {
-        const lastModifiedAt =
-            remoteDocument instanceof SolidDocument
-                ? remoteDocument.statement(remoteDocument.url, 'extra:deepLastModified')?.object.value
-                : null;
+    private getContainerLastModifiedAt(remoteDocument: SolidDocument): Date | null {
+        const lastModifiedAt = remoteDocument.statement(remoteDocument.url, 'extra:deepLastModified')?.object.value;
 
         return lastModifiedAt ? parseDate(lastModifiedAt) : null;
     }
