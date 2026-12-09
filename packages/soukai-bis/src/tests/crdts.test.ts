@@ -122,6 +122,12 @@ describe('CRDTs', () => {
 
     it('Works with containers', async () => {
         // Arrange - Create
+        const moviesTurtle = fixture('movies.ttl');
+        const moviesCreatedAt = new Date(
+            turtleToQuadsSync(moviesTurtle).find((quad) => quad.predicate.value === expandIRI('crdt:createdAt'))?.object
+                .value ?? '',
+        );
+
         FakeServer.respondOnce('*', FakeResponse.notFound()); // Check if container exists
         FakeServer.respondOnce('*', FakeResponse.success()); // Create container
         FakeServer.respondOnce('*', FakeResponse.success()); // Update container .meta
@@ -131,10 +137,12 @@ describe('CRDTs', () => {
         FakeServer.respondOnce('*', FakeResponse.success()); // Create movie
 
         // Arrange - Update name
-        FakeServer.respondOnce('*', FakeResponse.success(fixture('movies.ttl'))); // Get container
+        FakeServer.respondOnce('*', FakeResponse.success(moviesTurtle)); // Get container
         FakeServer.respondOnce('*', FakeResponse.success()); // Update container
 
         // Act - Create
+        vi.setSystemTime(moviesCreatedAt);
+
         const movies = await MoviesCollection.create({ name: 'Movies' });
 
         // Act - Add document

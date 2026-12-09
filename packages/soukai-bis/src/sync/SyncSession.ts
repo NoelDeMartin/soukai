@@ -7,6 +7,10 @@ import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
 import type SyncJob from 'soukai-bis/jobs/sync/SyncJob';
 import type {
+    DocumentFailedEvent,
+    ExternalDocumentFailedEvent,
+    ExternalFileFailedEvent,
+    FileFailedEvent,
     FilePushedEvent,
     ModelsRegisteredEvent,
     ModelsRegistrationFailedEvent,
@@ -23,6 +27,8 @@ import {
     trackUnlistedContainerUrls,
 } from './concerns/container-urls';
 import type { ModelContainerUrls } from './concerns/container-urls';
+import { emptySyncFailures } from './concerns/failures';
+import type { SyncFailures } from './concerns/failures';
 import { updateLocalChanges } from './concerns/local-changes';
 import { getDefaultOnlineStatus } from './concerns/online';
 import { autoCompleteMigration, getDefaultSetupContainerUrls, runSetupMigration } from './concerns/setup';
@@ -34,9 +40,10 @@ import SyncProfileManager from './SyncProfileManager';
 
 export type { ModelContainerUrls } from './concerns/container-urls';
 export type { SetupContainerUrls, SetupOptions } from './concerns/setup';
+export type { SyncFailures } from './concerns/failures';
 export type { SyncTypeIndexes } from './concerns/sync';
 
-export interface SyncProperties {
+export interface SyncProperties extends SyncFailures {
     connected: boolean;
     online: boolean;
     syncing: boolean;
@@ -62,7 +69,10 @@ export interface SyncListener {
     onSyncFailed?(error: unknown): unknown;
     onModelsRegistered?(event: ModelsRegisteredEvent): unknown;
     onModelsRegistrationFailed?(event: ModelsRegistrationFailedEvent): unknown;
-    onExternalSourceFailed?(source: ExternalSource, error: unknown): unknown;
+    onDocumentFailed?(event: DocumentFailedEvent): unknown;
+    onFileFailed?(event: FileFailedEvent): unknown;
+    onExternalDocumentFailed?(event: ExternalDocumentFailedEvent): unknown;
+    onExternalFileFailed?(event: ExternalFileFailedEvent): unknown;
     onFilePushed?(event: FilePushedEvent): unknown;
 }
 
@@ -81,6 +91,7 @@ export interface SyncDisconnectOptions {
 export interface SyncSessionBaseConfig extends SyncListener {
     online?: boolean;
     autoPush?: boolean;
+    maxErrors?: number;
     resolveConflict?(conflict: SyncConflict): Promise<SyncConflictResolution>;
 }
 
@@ -101,6 +112,7 @@ export default class SyncSession {
     private _syncing = false;
     private _localChangesCount = 0;
     private _error: unknown = null;
+    private _failures: SyncFailures = emptySyncFailures();
     private _activeJob: SyncJob | null = null;
     private asyncLock = new Semaphore();
     private disconnection: Promise<void> | null = null;
@@ -144,6 +156,22 @@ export default class SyncSession {
 
     public get error(): unknown {
         return this._error;
+    }
+
+    public get failedDocuments(): Record<string, unknown[]> {
+        return this._failures.failedDocuments;
+    }
+
+    public get failedFiles(): Record<string, unknown[]> {
+        return this._failures.failedFiles;
+    }
+
+    public get failedExternalDocuments(): Record<string, unknown[]> {
+        return this._failures.failedExternalDocuments;
+    }
+
+    public get failedExternalFiles(): Record<string, unknown[]> {
+        return this._failures.failedExternalFiles;
     }
 
     public get activeJob(): SyncJob | null {
@@ -257,6 +285,7 @@ export default class SyncSession {
             }
 
             this._connected = true;
+            this._failures = emptySyncFailures();
             this.listen();
 
             await this.emit('onUpdated', {
@@ -265,6 +294,7 @@ export default class SyncSession {
                 syncing: false,
                 localChangesCount: 0,
                 error: null,
+                ...emptySyncFailures(),
                 setupState: this.service.setupState,
                 containerUrls: this.service.containerUrls,
                 externalSources: this.service.externalSources,
@@ -337,6 +367,7 @@ export default class SyncSession {
             this._syncing = false;
             this._localChangesCount = 0;
             this._error = null;
+            this._failures = emptySyncFailures();
             this._activeJob = null;
 
             try {
@@ -358,6 +389,7 @@ export default class SyncSession {
             syncing: false,
             localChangesCount: 0,
             error: null,
+            ...emptySyncFailures(),
             activeJob: null,
         });
     }

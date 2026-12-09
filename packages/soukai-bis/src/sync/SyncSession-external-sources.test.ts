@@ -120,12 +120,14 @@ describe('SyncSession external sources', () => {
 
     it('forwards external source errors', async () => {
         // Arrange
-        const error = new Error('Forbidden');
-        const onExternalSourceFailed = vi.fn();
+        const documentEvent = { source, url: `${source.containerUrl}broken`, error: new Error() };
+        const fileEvent = { source, url: `${source.containerUrl}broken.png`, error: new Error() };
+        const onExternalDocumentFailed = vi.fn();
+        const onExternalFileFailed = vi.fn();
 
-        fakeSyncJob({ failedExternalSources: [[source, error]] });
+        fakeSyncJob({ failedExternalDocuments: [documentEvent], failedExternalFiles: [fileEvent] });
 
-        await connect({ onExternalSourceFailed });
+        await connect({ onExternalDocumentFailed, onExternalFileFailed });
 
         await Sync.addExternalSource(source);
 
@@ -133,7 +135,8 @@ describe('SyncSession external sources', () => {
         await session.synchronize();
 
         // Assert
-        expect(onExternalSourceFailed).toHaveBeenCalledWith(source, error);
+        expect(onExternalDocumentFailed).toHaveBeenCalledWith(documentEvent);
+        expect(onExternalFileFailed).toHaveBeenCalledWith(fileEvent);
     });
 
     it('does not track containers of models created in external sources', async () => {

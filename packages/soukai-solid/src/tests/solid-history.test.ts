@@ -1,4 +1,4 @@
-import { expandIRI as defaultExpandIRI } from '@noeldemartin/solid-utils';
+import { expandIRI as defaultExpandIRI, turtleToQuadsSync } from '@noeldemartin/solid-utils';
 import { FakeResponse, FakeServer } from '@noeldemartin/testing';
 import { after, randomInt, range, toString, urlParse } from '@noeldemartin/utils';
 import type { Tuple } from '@noeldemartin/utils';
@@ -569,6 +569,12 @@ describe('Solid history tracking', () => {
         useFakeClock();
 
         // Arrange - Create
+        const moviesTurtle = fixture('movies.ttl');
+        const moviesCreatedAt = new Date(
+            turtleToQuadsSync(moviesTurtle).find((quad) => quad.predicate.value === defaultExpandIRI('crdt:createdAt'))
+                ?.object.value ?? '',
+        );
+
         FakeServer.respondOnce('*', FakeResponse.notFound()); // Check if container exists
         FakeServer.respondOnce('*', FakeResponse.success()); // Create container
         FakeServer.respondOnce('*', FakeResponse.success()); // Get container headers
@@ -579,10 +585,12 @@ describe('Solid history tracking', () => {
         FakeServer.respondOnce('*', FakeResponse.success()); // Create movie
 
         // Arrange - Update name
-        FakeServer.respondOnce('*', FakeResponse.success(fixture('movies.ttl'))); // Get container
+        FakeServer.respondOnce('*', FakeResponse.success(moviesTurtle)); // Get container
         FakeServer.respondOnce('*', FakeResponse.success()); // Update container
 
         // Act - Create
+        vi.setSystemTime(moviesCreatedAt);
+
         const movies = await MoviesCollection.create({ name: 'Movies' });
 
         // Act - Add document

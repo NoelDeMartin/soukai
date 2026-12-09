@@ -18,10 +18,17 @@ In other ORMs, a Model usually maps to a database row or document, and a Model's
 | ------------------------ | -------------------------------------------------------------------------------- |
 | Container                | A container url (or a [container model](../core-concepts/models.md#containers)). |
 | Document                 | There is no 1:1 equivalent, a document holds one or more models.                 |
+| Non-RDF resource         | A [file](../core-concepts/relations.md#container-files).                         |
 | RDF resource             | A Model instance, whose `url` is the url of the resource.                        |
 | `rdf:type`               | The `rdfClass` (or `rdfClasses`) declared in the schema.                         |
 | RDF property             | A field, whose predicate can be configured with `rdfProperty()`.                 |
 | Resource urls in triples | Foreign keys, managed with [relations](../core-concepts/relations.md).           |
+
+Keep in mind that, throughout this guide, these terms have a narrower meaning than they may have in other contexts:
+
+- **Documents** are resources with RDF contents (Turtle, JSON-LD, etc.), and containers are documents as well. In Solid terms, they are [RDF sources](https://www.w3.org/TR/ldp/#ldprs).
+- **Files** are any other resources, such as images or PDFs, but also text formats like JSON, Markdown, or plain text. In Solid terms, they are [non-RDF sources](https://www.w3.org/TR/ldp/#ldpnr). They don't need to be binary, and they don't need to be stored as files in the server either (in fact, some servers store documents as files on disk).
+- **Resources** are the subjects described within RDF documents (such as `https://alice.example.org/movies/spirited-away#it`), rather than Solid resources in general.
 
 The most important takeaway is that **models are RDF resources, not documents**. This distinction isn't too important when a document only contains a single resource, but that's rarely the case. Proper RDF modeling often results in documents containing information about multiple resources.
 

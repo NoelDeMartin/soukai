@@ -229,18 +229,18 @@ describe('Solid Schema Migrations', () => {
                 <[[operation-2][.*]]>
                     crdt:resource <#it> .
 
-                <[[operation-3][.*]]>
+                <[[operation-4][.*]]>
                     crdt:resource <#it> ;
                     crdt:property ical:summary .
 
-                <[[operation-4][.*]]>
+                <[[operation-5][.*]]>
                     a crdt:SetPropertyOperation ;
                     crdt:resource <#it> ;
                     crdt:date "[[.*]]"^^xml:dateTime ;
                     crdt:property ical:priority ;
                     crdt:value 1 .
 
-                <[[operation-5][.*]]>
+                <[[operation-6][.*]]>
                     a crdt:SetPropertyOperation ;
                     crdt:resource <#it> ;
                     crdt:date "[[.*]]"^^xml:dateTime ;

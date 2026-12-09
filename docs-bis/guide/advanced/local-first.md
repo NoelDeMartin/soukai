@@ -162,6 +162,8 @@ Sessions have their own state, which you can use to show the synchronization sta
 - `syncing`: Whether a synchronization is in progress.
 - `localChangesCount`: The number of local changes that haven't been pushed yet.
 - `error`: The error of the last synchronization, if it failed.
+- `failedDocuments` and `failedFiles`: The user's documents and files that couldn't be synchronized in the last synchronization, indexed by url (see [Errors](#errors)).
+- `failedExternalDocuments` and `failedExternalFiles`: The same, for documents and files in external sources (see [Errors](#errors)).
 
 In order to be notified when any of these change, you can pass listeners when connecting:
 
@@ -180,6 +182,45 @@ Sync.listeners.add({
     onSessionStarted: (session) => console.log('Session started', session),
     onSessionEnded: (session) => console.log('Session ended', session),
     onUpdated: (changes) => console.log('Sync updated', changes),
+});
+```
+
+### Errors
+
+A synchronization won't stop because a single document or file fails to sync (for example, because the POD rejects the request). Instead, it will continue with the rest, and the failed local changes will remain pending until the next synchronization.
+
+You can find out which ones failed using the `failedDocuments` and `failedFiles` properties of the session, which contain all the errors of each url. These are updated during the synchronization, and cleared when a new one starts. If you want to be notified every time an error happens, you can also use the `onDocumentFailed` and `onFileFailed` listeners:
+
+```ts
+await Sync.connect({
+    user: userProfile,
+    onDocumentFailed: ({ url, error }) => console.warn(`Document ${url} failed to sync`, error),
+    onFileFailed: ({ url, error }) => console.warn(`File ${url} failed to sync`, error),
+});
+```
+
+Keep in mind that the same url can fail more than once in the same synchronization (for example, a container that fails when pulling remote changes and again when pushing local changes), so these listeners will be called once per error, not once per url.
+
+However, if too many documents or files fail, the synchronization will be aborted. In that case, `onSyncFailed` will be called with an error whose `cause` is an [`AggregateError`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/AggregateError) containing all the underlying errors, and the session `error` will be set.
+
+By default, this will happen after 10 documents or files fail, but you can change it with the `maxErrors` option when connecting:
+
+```ts
+await Sync.connect({
+    user: userProfile,
+    maxErrors: 20,
+});
+```
+
+Errors in external sources don't count towards this limit, so a broken POD from a third party can't abort the synchronization of the user's own data. They are also tracked separately: instead of `failedDocuments` and `failedFiles`, they are stored in the `failedExternalDocuments` and `failedExternalFiles` properties of the session (which are updated and cleared the same way). And instead of `onDocumentFailed` and `onFileFailed`, they are reported with the `onExternalDocumentFailed` and `onExternalFileFailed` listeners, which also receive the external source:
+
+```ts
+await Sync.connect({
+    user: userProfile,
+    onExternalDocumentFailed: ({ source, url, error }) =>
+        console.warn(`External document ${url} failed to sync`, source, error),
+    onExternalFileFailed: ({ source, url, error }) =>
+        console.warn(`External file ${url} failed to sync`, source, error),
 });
 ```
 

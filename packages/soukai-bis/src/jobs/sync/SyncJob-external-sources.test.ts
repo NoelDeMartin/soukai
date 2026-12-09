@@ -2,7 +2,6 @@ import { expandIRI, quadsToJsonLD, turtleToQuadsSync } from '@noeldemartin/solid
 import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import { arraySorted, urlRoute } from '@noeldemartin/utils';
 import type InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
-import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
 import type TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import type { ModelConstructor } from 'soukai-bis/models/types';
@@ -12,6 +11,7 @@ import { containerTurtle } from 'soukai-bis/testing/utils/rdf';
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
 
 import SyncJob from './SyncJob';
+import type { ExternalDocumentFailedEvent, SyncJobResult } from './SyncJob';
 import { createUnsyncedDocument, setupSyncTest, syncFixture } from './testing/helpers';
 import type { SyncTestContext } from './testing/helpers';
 
@@ -147,8 +147,8 @@ describe('SyncJob external sources', () => {
         const containerUrl = `${otherStorageUrl}movies/`;
         const brokenDocumentUrl = `${containerUrl}broken`;
         const workingDocumentUrl = `${containerUrl}the-substance`;
-        const failedSources: ExternalSource[] = [];
-        const result = { documentsWithErrors: new Set<string>() };
+        const failedDocuments: ExternalDocumentFailedEvent[] = [];
+        let result: SyncJobResult | null = null;
 
         FakeServer.respond(containerUrl, containerTurtle([brokenDocumentUrl, workingDocumentUrl]));
         FakeServer.respond(brokenDocumentUrl, FakeResponse.internalServerError());
@@ -159,14 +159,47 @@ describe('SyncJob external sources', () => {
             ...config,
             applicationModels: [{ model: Movie, registration: true }],
             externalSources: [{ containerUrl, models: [Movie] }],
-            onExternalSourceFailed: (source) => failedSources.push(source),
-            onFinished: (res) => (result.documentsWithErrors = res.documentsWithErrors),
+            onExternalDocumentFailed: (event) => failedDocuments.push(event),
+            onFinished: (res) => (result = res),
         });
 
         // Assert
         expect(await localEngine.readDocumentIfExists(workingDocumentUrl)).not.toBeNull();
-        expect(result.documentsWithErrors).toEqual(new Set([brokenDocumentUrl]));
-        expect(failedSources).toHaveLength(1);
+        expect(result).toMatchObject({
+            failedDocuments: new Map(),
+            failedFiles: new Map(),
+            failedExternalDocuments: new Map([[brokenDocumentUrl, [failedDocuments[0]?.error]]]),
+            failedExternalFiles: new Map(),
+        });
+        expect(failedDocuments).toEqual([
+            { source: { containerUrl, models: [Movie] }, url: brokenDocumentUrl, error: expect.any(Error) },
+        ]);
+    });
+
+    it('reports every error of failing external sources while syncing', async () => {
+        // Arrange
+        const containerUrl = `${otherStorageUrl}movies/`;
+        const firstBrokenDocumentUrl = `${containerUrl}broken-1`;
+        const secondBrokenDocumentUrl = `${containerUrl}broken-2`;
+        const events: string[] = [];
+
+        FakeServer.respond(containerUrl, containerTurtle([firstBrokenDocumentUrl, secondBrokenDocumentUrl]));
+        FakeServer.respond(firstBrokenDocumentUrl, FakeResponse.internalServerError());
+        FakeServer.respond(secondBrokenDocumentUrl, FakeResponse.internalServerError());
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: Movie, registration: true }],
+            externalSources: [{ containerUrl, models: [Movie] }],
+            onExternalDocumentFailed: ({ url }) => events.push(url),
+            onFinished: () => events.push('finished'),
+        });
+
+        // Assert
+        expect(events).toHaveLength(3);
+        expect(events[2]).toEqual('finished');
+        expect(arraySorted(events.slice(0, 2))).toEqual(arraySorted([firstBrokenDocumentUrl, secondBrokenDocumentUrl]));
     });
 
     it('reports errors per source without failing the sync', async () => {
@@ -178,7 +211,7 @@ describe('SyncJob external sources', () => {
         const brokenContainerUrl = 'https://broken-pod.com/movies/';
         const workingContainerUrl = 'https://working-pod.com/movies/';
         const workingDocumentUrl = `${workingContainerUrl}the-substance`;
-        const failedSources: [string, unknown][] = [];
+        const failedSourceUrls: string[] = [];
 
         typeIndex.relatedRegistrations.related = [
             new TypeRegistration({ instanceContainer: ownContainerUrl, forClass: [expandIRI('schema:Movie')] }),
@@ -192,7 +225,7 @@ describe('SyncJob external sources', () => {
         FakeServer.respond(workingDocumentUrl, syncFixture('movie.ttl', { documentUrl: workingDocumentUrl }));
 
         // Act
-        const result = { documentsWithErrors: new Set<string>() };
+        const result = { failedExternalDocuments: new Map<string, unknown[]>() };
 
         await SyncJob.run({
             ...config,
@@ -203,15 +236,15 @@ describe('SyncJob external sources', () => {
                 { containerUrl: brokenContainerUrl, models: [Movie] },
                 { containerUrl: workingContainerUrl, models: [Movie] },
             ],
-            onExternalSourceFailed: (source, error) => failedSources.push([source.containerUrl ?? '', error]),
-            onFinished: (res) => (result.documentsWithErrors = res.documentsWithErrors),
+            onExternalDocumentFailed: ({ source }) => failedSourceUrls.push(source.containerUrl ?? ''),
+            onFinished: (res) => (result.failedExternalDocuments = res.failedExternalDocuments),
         });
 
         // Assert
-        expect(arraySorted(failedSources.map(([url]) => url))).toEqual(
+        expect(arraySorted(failedSourceUrls)).toEqual(arraySorted([forbiddenContainerUrl, brokenContainerUrl]));
+        expect(arraySorted(Array.from(result.failedExternalDocuments.keys()))).toEqual(
             arraySorted([forbiddenContainerUrl, brokenContainerUrl]),
         );
-        expect(result.documentsWithErrors).toEqual(new Set([forbiddenContainerUrl, brokenContainerUrl]));
         expect(await localEngine.readDocumentIfExists(ownDocumentUrl)).not.toBeNull();
         expect(await localEngine.readDocumentIfExists(workingDocumentUrl)).not.toBeNull();
     });

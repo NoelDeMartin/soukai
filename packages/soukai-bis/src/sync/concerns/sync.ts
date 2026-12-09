@@ -1,6 +1,8 @@
 import { invade } from '@noeldemartin/utils';
 import type { LocalChangeset } from 'soukai-bis/engines/LocalEngine';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
+import { FAILURE_EVENTS, warnSyncFailure } from 'soukai-bis/jobs/sync/concerns/failures';
+import type { SyncFailureScope, SyncFailureType } from 'soukai-bis/jobs/sync/concerns/failures';
 import SyncJob from 'soukai-bis/jobs/sync/SyncJob';
 import type { SyncJobConfig } from 'soukai-bis/jobs/sync/SyncJob';
 import { dispatch } from 'soukai-bis/jobs/utils';
@@ -10,6 +12,8 @@ import type { ModelConstructor } from 'soukai-bis/models/types';
 import type SyncSession from 'soukai-bis/sync/SyncSession';
 
 import { findContainerUrls, setContainerUrls } from './container-urls';
+import { emptySyncFailures } from './failures';
+import type { SyncFailures } from './failures';
 import { haveSameChangesets } from './local-changes';
 
 const MAX_JOBS_PER_SYNC = 3;
@@ -29,6 +33,7 @@ interface JobsResult {
 function invaded(session: SyncSession) {
     return invade(session, [
         '_error',
+        '_failures',
         '_syncing',
         '_activeJob',
         'emit',
@@ -36,6 +41,7 @@ function invaded(session: SyncSession) {
         'previousSyncPendingChangesets',
         'pushLocalChanges',
         'config',
+        'listeners',
         'profileManager',
         'service',
     ]);
@@ -48,6 +54,7 @@ function getJobConfig(session: SyncSession, typeIndexes: SyncTypeIndexes): SyncJ
         ...typeIndexes,
         externalSources: service.externalSources,
         fixMalformedAttributes: service.fixMalformedAttributes,
+        maxErrors: config.maxErrors,
         userProfile: profileManager.getProfile(),
         createPublicTypeIndex: profileManager.createPublicTypeIndex?.bind(profileManager),
         createPrivateTypeIndex: profileManager.createPrivateTypeIndex?.bind(profileManager),
@@ -74,7 +81,26 @@ async function runJob(
 
             return invaded(session).emit('onModelsRegistrationFailed', event);
         },
-        onExternalSourceFailed: (source, error) => invaded(session).emit('onExternalSourceFailed', source, error),
+        onDocumentFailed: async (event) => {
+            await addFailure(session, 'failedDocuments', event.url, event.error);
+            warnUnhandledFailure(session, 'document', 'own', event);
+            await invaded(session).emit('onDocumentFailed', event);
+        },
+        onFileFailed: async (event) => {
+            await addFailure(session, 'failedFiles', event.url, event.error);
+            warnUnhandledFailure(session, 'file', 'own', event);
+            await invaded(session).emit('onFileFailed', event);
+        },
+        onExternalDocumentFailed: async (event) => {
+            await addFailure(session, 'failedExternalDocuments', event.url, event.error);
+            warnUnhandledFailure(session, 'document', 'external', event);
+            await invaded(session).emit('onExternalDocumentFailed', event);
+        },
+        onExternalFileFailed: async (event) => {
+            await addFailure(session, 'failedExternalFiles', event.url, event.error);
+            warnUnhandledFailure(session, 'file', 'external', event);
+            await invaded(session).emit('onExternalFileFailed', event);
+        },
         onProfileUpdated: (profile) => invaded(session).profileManager.onProfileUpdated?.(profile),
         onFilePushed: (event) => {
             pushedFileUrls.add(event.url);
@@ -112,6 +138,46 @@ export async function findTypeIndexes(session: SyncSession): Promise<SyncTypeInd
     return { publicTypeIndexes, privateTypeIndexes };
 }
 
+async function addFailure(
+    session: SyncSession,
+    property: keyof SyncFailures,
+    url: string,
+    error: unknown,
+): Promise<void> {
+    const failures = invaded(session)._failures;
+    const updatedFailures = { ...failures[property], [url]: [...(failures[property][url] ?? []), error] };
+
+    invaded(session)._failures = { ...failures, [property]: updatedFailures };
+
+    await invaded(session).emit('onUpdated', { [property]: updatedFailures });
+}
+
+function warnUnhandledFailure(
+    session: SyncSession,
+    type: SyncFailureType,
+    scope: SyncFailureScope,
+    { url, error }: { url: string; error: unknown },
+): void {
+    const event = FAILURE_EVENTS[type][scope];
+    const { config, listeners } = invaded(session);
+
+    if (typeof config[event] === 'function' || listeners?.hasListeners(event)) {
+        return;
+    }
+
+    warnSyncFailure(type, scope, url, error);
+}
+
+async function clearFailures(session: SyncSession): Promise<void> {
+    if (Object.values(invaded(session)._failures).every((failures) => Object.keys(failures).length === 0)) {
+        return;
+    }
+
+    invaded(session)._failures = emptySyncFailures();
+
+    await invaded(session).emit('onUpdated', emptySyncFailures());
+}
+
 async function setActiveJob(session: SyncSession, job: SyncJob | null): Promise<void> {
     invaded(session)._activeJob = job;
 
@@ -136,6 +202,8 @@ async function runJobs(session: SyncSession): Promise<JobsResult> {
         }
 
         const job = new SyncJob(getJobConfig(session, typeIndexes));
+
+        await clearFailures(session);
 
         result.typeIndexes = [...typeIndexes.publicTypeIndexes, ...typeIndexes.privateTypeIndexes];
         result.modelsWithFailedRegistration = new Set();
@@ -168,8 +236,9 @@ export async function runSync(session: SyncSession): Promise<void> {
     invaded(session).pushLocalChanges.cancel();
     invaded(session)._syncing = true;
     invaded(session)._error = null;
+    invaded(session)._failures = emptySyncFailures();
 
-    await invaded(session).emit('onUpdated', { syncing: true, error: null });
+    await invaded(session).emit('onUpdated', { syncing: true, error: null, ...emptySyncFailures() });
 
     try {
         await invaded(session).emit('onSyncStarted');

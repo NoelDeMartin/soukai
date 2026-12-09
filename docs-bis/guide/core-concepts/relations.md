@@ -331,7 +331,7 @@ await movies.relatedMovies.create({ title: 'Spirited Away' });
 
 ### Container files
 
-Besides documents, containers can also hold files, such as images or PDFs. These are Solid resources that aren't RDF, so they don't have any models, but you can work with them through the containers that hold them:
+Besides documents, containers can also hold files, such as images, PDFs, or plain text. These are Solid resources that aren't RDF (see [Mental model](../solid-protocol/mental-model.md#mapping-solid-to-soukai)), so they don't have any models, but you can work with them through the containers that hold them:
 
 ```ts
 const gallery = await Container.find('https://example.org/galleries/holidays/');

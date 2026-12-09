@@ -1,8 +1,17 @@
 import type { CompleteSolidUserProfile } from '@noeldemartin/solid-utils';
 import type { ListenersManager } from '@noeldemartin/utils';
+import { addSyncFailure } from 'soukai-bis/jobs/sync/concerns/failures';
 import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
 import SyncJob from 'soukai-bis/jobs/sync/SyncJob';
-import type { FilePushedEvent, SyncJobListener, SyncJobResult } from 'soukai-bis/jobs/sync/SyncJob';
+import type {
+    DocumentFailedEvent,
+    ExternalDocumentFailedEvent,
+    ExternalFileFailedEvent,
+    FileFailedEvent,
+    FilePushedEvent,
+    SyncJobListener,
+    SyncJobResult,
+} from 'soukai-bis/jobs/sync/SyncJob';
 import TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import type { ModelConstructor, ModelWithUrl } from 'soukai-bis/models/types';
@@ -102,7 +111,10 @@ export function fakeSyncJob(
     options: {
         createdTypeIndex?: TypeIndex;
         failedRegistrations?: ModelConstructor[];
-        failedExternalSources?: [ExternalSource, unknown][];
+        failedDocuments?: DocumentFailedEvent[];
+        failedFiles?: FileFailedEvent[];
+        failedExternalDocuments?: ExternalDocumentFailedEvent[];
+        failedExternalFiles?: ExternalFileFailedEvent[];
         onRun?: (job: SyncJob) => unknown;
         pushedFiles?: FilePushedEvent[];
         syncedFileUrls?: string[];
@@ -135,8 +147,28 @@ export function fakeSyncJob(
                 });
             }
 
-            for (const [source, error] of options.failedExternalSources ?? []) {
-                await listeners.emit('onExternalSourceFailed', source, error);
+            for (const event of options.failedDocuments ?? []) {
+                addSyncFailure(this.failedDocuments, event.url, event.error);
+
+                await listeners.emit('onDocumentFailed', event);
+            }
+
+            for (const event of options.failedFiles ?? []) {
+                addSyncFailure(this.failedFiles, event.url, event.error);
+
+                await listeners.emit('onFileFailed', event);
+            }
+
+            for (const event of options.failedExternalDocuments ?? []) {
+                addSyncFailure(this.failedExternalDocuments, event.url, event.error);
+
+                await listeners.emit('onExternalDocumentFailed', event);
+            }
+
+            for (const event of options.failedExternalFiles ?? []) {
+                addSyncFailure(this.failedExternalFiles, event.url, event.error);
+
+                await listeners.emit('onExternalFileFailed', event);
             }
 
             for (const pushedFile of options.pushedFiles ?? []) {
@@ -149,7 +181,14 @@ export function fakeSyncJob(
                 this.syncedFileUrls.add(url);
             }
 
-            return { syncedDocumentUrls: new Set(), documentsWithErrors: new Set(), syncedFileUrls: new Set() };
+            return {
+                syncedDocumentUrls: new Set(),
+                syncedFileUrls: new Set(),
+                failedDocuments: this.failedDocuments,
+                failedFiles: this.failedFiles,
+                failedExternalDocuments: this.failedExternalDocuments,
+                failedExternalFiles: this.failedExternalFiles,
+            };
         },
     );
 }

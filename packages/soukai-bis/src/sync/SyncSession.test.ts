@@ -1,13 +1,21 @@
 import { after } from '@noeldemartin/utils';
+import type { ListenersManager } from '@noeldemartin/utils';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
 import type SyncJob from 'soukai-bis/jobs/sync/SyncJob';
-import type { ResourceConflict, FileConflict, SyncApplicationModel, SyncJobConfig } from 'soukai-bis/jobs/sync/SyncJob';
+import type {
+    ResourceConflict,
+    FileConflict,
+    SyncApplicationModel,
+    SyncJobConfig,
+    SyncJobListener,
+} from 'soukai-bis/jobs/sync/SyncJob';
 import { tracksLocalChanges } from 'soukai-bis/models/local-changes';
 import Post from 'soukai-bis/testing/stubs/Post';
 import PostsCollection from 'soukai-bis/testing/stubs/PostsCollection';
 import { describe, expect, expectTypeOf, it, vi } from 'vite-plus/test';
 
+import { emptySyncFailures } from './concerns/failures';
 import Sync from './Sync';
 import type { ModelContainerUrls, SyncSessionConfig } from './SyncSession';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
@@ -55,6 +63,21 @@ describe('SyncSession', () => {
         expect(resolveConflict).toHaveBeenCalledWith(fileConflict);
         expect(profileManager.createPublicTypeIndex).toHaveBeenCalledOnce();
         expect(profileManager.createPrivateTypeIndex).toHaveBeenCalledOnce();
+    });
+
+    it('passes max errors to sync jobs', async () => {
+        // Arrange
+        let config!: SyncJobConfig;
+
+        fakeSyncJob({ onRun: (job) => (config = (job as unknown as { config: SyncJobConfig }).config) });
+
+        await connect({ maxErrors: 20 });
+
+        // Act
+        await session.synchronize();
+
+        // Assert
+        expect(config.maxErrors).toBe(20);
     });
 
     it('notifies profile managers when profiles are updated', async () => {
@@ -121,6 +144,129 @@ describe('SyncSession', () => {
         expect(onSyncFailed).toHaveBeenCalledWith(error);
         expect(properties.error).toBe(error);
         expect(session.syncing).toBe(false);
+    });
+
+    it('tracks failed documents and files', async () => {
+        // Arrange
+        const source: ExternalSource = { containerUrl: 'https://bob.example/posts/', models: [Post] };
+        const documentUrl = 'https://alice.example/posts/1';
+        const firstDocumentEvent = { url: documentUrl, error: new Error('First document error') };
+        const secondDocumentEvent = { url: documentUrl, error: new Error('Second document error') };
+        const fileEvent = { url: 'https://alice.example/posts/image.png', error: new Error('File error') };
+        const externalDocumentEvent = { source, url: 'https://bob.example/posts/1', error: new Error() };
+        const externalFileEvent = { source, url: 'https://bob.example/posts/image.png', error: new Error() };
+        const onDocumentFailed = vi.fn();
+        const onFileFailed = vi.fn();
+        const onExternalDocumentFailed = vi.fn();
+        const onExternalFileFailed = vi.fn();
+
+        fakeSyncJob({
+            failedDocuments: [firstDocumentEvent, secondDocumentEvent],
+            failedFiles: [fileEvent],
+            failedExternalDocuments: [externalDocumentEvent],
+            failedExternalFiles: [externalFileEvent],
+        });
+
+        await connect({ onDocumentFailed, onFileFailed, onExternalDocumentFailed, onExternalFileFailed });
+
+        // Act
+        await session.synchronize();
+
+        // Assert
+        expect(onDocumentFailed).toHaveBeenCalledTimes(2);
+        expect(onDocumentFailed).toHaveBeenCalledWith(firstDocumentEvent);
+        expect(onDocumentFailed).toHaveBeenCalledWith(secondDocumentEvent);
+        expect(onFileFailed).toHaveBeenCalledWith(fileEvent);
+        expect(onExternalDocumentFailed).toHaveBeenCalledWith(externalDocumentEvent);
+        expect(onExternalFileFailed).toHaveBeenCalledWith(externalFileEvent);
+        expect(properties.failedDocuments).toEqual({
+            [documentUrl]: [firstDocumentEvent.error, secondDocumentEvent.error],
+        });
+        expect(properties.failedFiles).toEqual({ [fileEvent.url]: [fileEvent.error] });
+        expect(properties.failedExternalDocuments).toEqual({
+            [externalDocumentEvent.url]: [externalDocumentEvent.error],
+        });
+        expect(properties.failedExternalFiles).toEqual({ [externalFileEvent.url]: [externalFileEvent.error] });
+        expect(session.failedDocuments).toBe(properties.failedDocuments);
+        expect(session.failedFiles).toBe(properties.failedFiles);
+        expect(session.failedExternalDocuments).toBe(properties.failedExternalDocuments);
+        expect(session.failedExternalFiles).toBe(properties.failedExternalFiles);
+    });
+
+    it('clears failed documents and files when syncing again', async () => {
+        // Arrange
+        fakeAllSyncFailures();
+
+        await connect();
+        await session.synchronize();
+
+        fakeSyncJob();
+
+        // Act
+        await session.synchronize();
+
+        // Assert
+        expect(properties).toMatchObject(emptySyncFailures());
+    });
+
+    it('clears failed documents and files between jobs', async () => {
+        // Arrange
+        let runs = 0;
+
+        const source: ExternalSource = { containerUrl: 'https://bob.example/posts/', models: [Post] };
+
+        fakeSyncJob({
+            onRun: async (job) => {
+                const listeners = (job as unknown as { _listeners: ListenersManager<SyncJobListener> })._listeners;
+
+                runs++;
+
+                if (runs > 1) {
+                    return;
+                }
+
+                await Post.create({ title: 'During sync' });
+                await listeners.emit('onDocumentFailed', { url: 'https://alice.example/posts/1', error: new Error() });
+                await listeners.emit('onFileFailed', { url: 'https://alice.example/posts/1.png', error: new Error() });
+                await listeners.emit('onExternalDocumentFailed', {
+                    source,
+                    url: 'https://bob.example/posts/1',
+                    error: new Error(),
+                });
+                await listeners.emit('onExternalFileFailed', {
+                    source,
+                    url: 'https://bob.example/posts/1.png',
+                    error: new Error(),
+                });
+            },
+        });
+
+        await connect({ containerUrls: { Post: postContainerUrls() }, models: [{ model: Post, registration: true }] });
+
+        // Act
+        await session.synchronize();
+
+        // Assert
+        expect(runs).toBe(2);
+        expect(properties).toMatchObject(emptySyncFailures());
+    });
+
+    it('clears failed documents and files when disconnecting', async () => {
+        // Arrange
+        fakeAllSyncFailures();
+
+        await connect();
+        await session.synchronize();
+
+        // Act
+        await session.disconnect();
+
+        // Assert
+        expect(properties).toMatchObject(emptySyncFailures());
+        expect(session.failedDocuments).toEqual({});
+        expect(session.failedFiles).toEqual({});
+        expect(session.failedExternalDocuments).toEqual({});
+        expect(session.failedExternalFiles).toEqual({});
     });
 
     it('completes the setup once the first sync succeeds', async () => {
@@ -569,6 +715,7 @@ describe('SyncSession', () => {
             syncing: false,
             localChangesCount: 0,
             error: null,
+            ...emptySyncFailures(),
             activeJob: null,
         });
     });
@@ -689,4 +836,16 @@ describe('SyncSession', () => {
         expect(events).toEqual(['sync-completed', 'disconnected']);
         expect(session.connected).toBe(false);
     });
+
+    function fakeAllSyncFailures(options: Parameters<typeof fakeSyncJob>[0] = {}): void {
+        const source: ExternalSource = { containerUrl: 'https://bob.example/posts/', models: [Post] };
+
+        fakeSyncJob({
+            ...options,
+            failedDocuments: [{ url: 'https://alice.example/posts/1', error: new Error() }],
+            failedFiles: [{ url: 'https://alice.example/posts/image.png', error: new Error() }],
+            failedExternalDocuments: [{ source, url: 'https://bob.example/posts/1', error: new Error() }],
+            failedExternalFiles: [{ source, url: 'https://bob.example/posts/image.png', error: new Error() }],
+        });
+    }
 });

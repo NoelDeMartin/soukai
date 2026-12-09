@@ -2,6 +2,7 @@ import { expandIRI, quadsToJsonLD, turtleToQuadsSync } from '@noeldemartin/solid
 import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import { arrayFilter, arraySorted, requireUrlDirectoryName } from '@noeldemartin/utils';
 import type InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
+import JobFailedError from 'soukai-bis/errors/JobFailedError';
 import type TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import Container from 'soukai-bis/models/ldp/Container';
@@ -13,10 +14,11 @@ import Movie from 'soukai-bis/testing/stubs/Movie';
 import User from 'soukai-bis/testing/stubs/User';
 import WatchAction from 'soukai-bis/testing/stubs/WatchAction';
 import { containerTurtle } from 'soukai-bis/testing/utils/rdf';
-import { beforeEach, describe, expect, it } from 'vite-plus/test';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import { string } from 'zod';
 
 import SyncJob from './SyncJob';
+import type { DocumentFailedEvent } from './SyncJob';
 import { createUnsyncedDocument, setupSyncTest, syncFixture } from './testing/helpers';
 import type { SyncTestContext } from './testing/helpers';
 
@@ -642,7 +644,7 @@ describe('SyncJob', () => {
         // Act
         const result = {
             syncedDocumentUrls: new Set<string>(),
-            documentsWithErrors: new Set<string>(),
+            failedDocuments: new Map<string, unknown[]>(),
         };
 
         await SyncJob.run({
@@ -650,7 +652,7 @@ describe('SyncJob', () => {
             applicationModels: [{ model: User, registration: true }],
             onFinished(res) {
                 result.syncedDocumentUrls = res.syncedDocumentUrls;
-                result.documentsWithErrors = res.documentsWithErrors;
+                result.failedDocuments = res.failedDocuments;
             },
         });
 
@@ -658,8 +660,204 @@ describe('SyncJob', () => {
         expect(result.syncedDocumentUrls.has(document1Url)).toBe(true);
         expect(result.syncedDocumentUrls.has(document2Url)).toBe(true);
         expect(result.syncedDocumentUrls.has(document3Url)).toBe(true);
-        expect(result.documentsWithErrors.has(document1Url)).toBe(true);
-        expect(result.documentsWithErrors.size).toBe(1);
+        expect(result.failedDocuments.has(document1Url)).toBe(true);
+        expect(result.failedDocuments.size).toBe(1);
+    });
+
+    it('reports failed documents', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const failingDocumentUrl = fakeDocumentUrl({ containerUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const failedEvents: DocumentFailedEvent[] = [];
+        let failedDocuments = new Map<string, unknown[]>();
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({ instanceContainer: containerUrl, forClass: [expandIRI('foaf:Person')] }),
+        ];
+
+        FakeServer.respond(containerUrl, containerTurtle([failingDocumentUrl, documentUrl]));
+        FakeServer.respondOnce(failingDocumentUrl, FakeResponse.internalServerError());
+        FakeServer.respond(documentUrl, syncFixture('person.ttl', { documentUrl }));
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: true }],
+            onDocumentFailed: (event) => failedEvents.push(event),
+            onFinished: (result) => (failedDocuments = result.failedDocuments),
+        });
+
+        // Assert
+        expect(failedEvents).toHaveLength(1);
+        expect(failedEvents[0]).toEqual({ url: failingDocumentUrl, error: expect.any(Error) });
+        expect(failedDocuments).toEqual(new Map([[failingDocumentUrl, [failedEvents[0]?.error]]]));
+        expect(await localEngine.readDocumentIfExists(documentUrl)).not.toBeNull();
+    });
+
+    it('warns about failed documents without listeners', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => null);
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({ instanceContainer: containerUrl, forClass: [expandIRI('foaf:Person')] }),
+        ];
+
+        FakeServer.respond(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respond(documentUrl, FakeResponse.internalServerError());
+
+        // Act
+        await SyncJob.run({ ...config, applicationModels: [{ model: User, registration: true }] });
+
+        // Assert
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(`Failed syncing document ${documentUrl}`, expect.any(Error));
+    });
+
+    it('does not warn about failed documents with listeners', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => null);
+        const onDocumentFailed = vi.fn();
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({ instanceContainer: containerUrl, forClass: [expandIRI('foaf:Person')] }),
+        ];
+
+        FakeServer.respond(containerUrl, containerTurtle([documentUrl]));
+        FakeServer.respond(documentUrl, FakeResponse.internalServerError());
+
+        // Act
+        await SyncJob.run({ ...config, applicationModels: [{ model: User, registration: true }], onDocumentFailed });
+
+        // Assert
+        expect(onDocumentFailed).toHaveBeenCalledOnce();
+        expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('fails with all errors after too many errors', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const failingDocumentUrls = [fakeDocumentUrl({ containerUrl }), fakeDocumentUrl({ containerUrl })];
+        const failedDocuments: DocumentFailedEvent[] = [];
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({ instanceContainer: containerUrl, forClass: [expandIRI('foaf:Person')] }),
+        ];
+
+        FakeServer.respond(containerUrl, containerTurtle(failingDocumentUrls));
+
+        for (const documentUrl of failingDocumentUrls) {
+            FakeServer.respond(documentUrl, FakeResponse.internalServerError());
+        }
+
+        const job = new SyncJob({
+            ...config,
+            maxErrors: 2,
+            concurrency: 1,
+            applicationModels: [{ model: User, registration: true }],
+        });
+
+        job.listeners.add({ onDocumentFailed: (event) => failedDocuments.push(event) });
+        job.completed.catch(() => null);
+
+        // Act
+        const syncError = await job.process().catch((error: unknown) => error);
+
+        // Assert
+        expect(syncError).toBeInstanceOf(JobFailedError);
+        expect(arraySorted(failedDocuments.map((event) => event.url))).toEqual(arraySorted(failingDocumentUrls));
+
+        const cause = (syncError as JobFailedError).cause;
+
+        expect(cause).toBeInstanceOf(AggregateError);
+        expect((cause as AggregateError).errors).toEqual(failedDocuments.map((event) => event.error));
+    });
+
+    it('fails after too many errors even if listeners throw', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const failingDocumentUrls = [fakeDocumentUrl({ containerUrl }), fakeDocumentUrl({ containerUrl })];
+        const job = new SyncJob({
+            ...config,
+            maxErrors: 2,
+            concurrency: 1,
+            applicationModels: [{ model: User, registration: true }],
+        });
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({ instanceContainer: containerUrl, forClass: [expandIRI('foaf:Person')] }),
+        ];
+
+        FakeServer.respond(containerUrl, containerTurtle(failingDocumentUrls));
+
+        for (const documentUrl of failingDocumentUrls) {
+            FakeServer.respond(documentUrl, FakeResponse.internalServerError());
+        }
+
+        job.listeners.add({
+            onDocumentFailed: () => {
+                throw new Error('Listener failed');
+            },
+        });
+        job.completed.catch(() => null);
+
+        // Act
+        const syncError = await job.process().catch((error: unknown) => error);
+
+        // Assert
+        expect(syncError).toBeInstanceOf(JobFailedError);
+        expect(job.failedDocuments.size).toBe(2);
+    });
+
+    it('reports failed documents before being cancelled', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrls = Array.from({ length: 3 }, () => fakeDocumentUrl({ containerUrl }));
+        const failedDocuments: DocumentFailedEvent[] = [];
+        const job = new SyncJob({
+            ...config,
+            concurrency: 1,
+            applicationModels: [{ model: User, registration: true }],
+        });
+        let cancelled = Promise.resolve();
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({ instanceContainer: containerUrl, forClass: [expandIRI('foaf:Person')] }),
+        ];
+
+        FakeServer.respond(containerUrl, containerTurtle(documentUrls));
+
+        for (const documentUrl of documentUrls) {
+            FakeServer.respond(documentUrl, FakeResponse.internalServerError());
+        }
+
+        FakeServer.spy(() => {
+            if (failedDocuments.length > 0 && !job.cancellationRequested) {
+                cancelled = job.cancel();
+            }
+        });
+
+        job.listeners.add({ onDocumentFailed: (event) => failedDocuments.push(event) });
+
+        // Act
+        await job.process();
+        await cancelled;
+
+        // Assert
+        expect(job.cancelled).toBe(true);
+        expect(failedDocuments.length).toBeGreaterThan(0);
+        expect(failedDocuments.length).toBeLessThan(documentUrls.length);
+        expect(job.failedDocuments.size).toEqual(failedDocuments.length);
     });
 
     it('stops pushing local documents when cancelled', async () => {
@@ -726,7 +924,7 @@ describe('SyncJob', () => {
         // Act
         const result = {
             syncedDocumentUrls: new Set<string>(),
-            documentsWithErrors: new Set<string>(),
+            failedDocuments: new Map<string, unknown[]>(),
         };
 
         await SyncJob.run({
@@ -734,14 +932,14 @@ describe('SyncJob', () => {
             applicationModels: [{ model: User, registration: true }],
             onFinished(res) {
                 result.syncedDocumentUrls = res.syncedDocumentUrls;
-                result.documentsWithErrors = res.documentsWithErrors;
+                result.failedDocuments = res.failedDocuments;
             },
         });
 
         // Assert
         expect(result.syncedDocumentUrls.has(documentUrl)).toBe(true);
         expect(result.syncedDocumentUrls.has(imageUrl)).toBe(false);
-        expect(result.documentsWithErrors.size).toBe(0);
+        expect(result.failedDocuments.size).toBe(0);
         expect(FakeServer.getRequests(imageUrl)).toHaveLength(0);
         expect(await localEngine.getLocalFile(imageUrl)).toBeNull();
     });
@@ -769,7 +967,7 @@ describe('SyncJob', () => {
         // Act
         const result = {
             syncedDocumentUrls: new Set<string>(),
-            documentsWithErrors: new Set<string>(),
+            failedDocuments: new Map<string, unknown[]>(),
         };
 
         await SyncJob.run({
@@ -777,13 +975,13 @@ describe('SyncJob', () => {
             applicationModels: [{ model: User, registration: true, files: [{ strategy: 'container' }] }],
             onFinished(res) {
                 result.syncedDocumentUrls = res.syncedDocumentUrls;
-                result.documentsWithErrors = res.documentsWithErrors;
+                result.failedDocuments = res.failedDocuments;
             },
         });
 
         // Assert
         expect(result.syncedDocumentUrls.has(documentUrl)).toBe(true);
-        expect(result.documentsWithErrors.size).toBe(0);
+        expect(result.failedDocuments.size).toBe(0);
         expect(await localEngine.getLocalFile(imageUrl)).toMatchObject({ url: imageUrl, containerUrl });
         expect(await localEngine.getLocalFile(textUrl)).toMatchObject({ url: textUrl, containerUrl });
         expect(arraySorted((await Container.find(containerUrl))?.fileUrls ?? [])).toEqual([textUrl, imageUrl].sort());

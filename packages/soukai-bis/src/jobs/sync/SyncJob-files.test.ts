@@ -10,7 +10,7 @@ import { containerTurtle } from 'soukai-bis/testing/utils/rdf';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import SyncJob from './SyncJob';
-import type { FilePushedEvent } from './SyncJob';
+import type { FileFailedEvent, FilePushedEvent, SyncJobResult } from './SyncJob';
 import { createUnsyncedDocument, setupSyncTest, syncFixture } from './testing/helpers';
 import type { SyncTestContext } from './testing/helpers';
 
@@ -313,6 +313,95 @@ describe('SyncJob files', () => {
         expect(pushedFiles).toHaveLength(1);
         expect(pushedFiles[0]).toMatchObject({ url: imageUrl });
         expect(await pushedFiles[0]?.blob.text()).toEqual('image');
+    });
+
+    it('reports failed file pushes', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const imageUrl = `${containerUrl}image.png`;
+        const failedFiles: FileFailedEvent[] = [];
+        let result: Pick<SyncJobResult, 'failedDocuments' | 'failedFiles'> | null = null;
+
+        FakeServer.respondOnce(imageUrl, FakeResponse.internalServerError());
+
+        await localEngine.createDocument(documentUrl, turtleToQuadsSync(syncFixture('person.ttl', { documentUrl })));
+        await localEngine.writeFile(imageUrl, new Blob(['image'], { type: 'image/png' }), {
+            localChanges: fileLocalChanges(imageUrl, 'created'),
+        });
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: false, files: [{ strategy: 'container' }] }],
+            onFileFailed: (event) => failedFiles.push(event),
+            onFinished: (res) => (result = res),
+        });
+
+        // Assert
+        expect(failedFiles).toEqual([{ url: imageUrl, error: expect.any(Error) }]);
+        expect(result).toEqual({
+            failedDocuments: new Map(),
+            failedFiles: new Map([[imageUrl, [failedFiles[0]?.error]]]),
+            failedExternalDocuments: new Map(),
+            failedExternalFiles: new Map(),
+            syncedDocumentUrls: expect.anything(),
+            syncedFileUrls: expect.anything(),
+        });
+        expect(await localEngine.getDocumentLocalChanges(imageUrl)).not.toBeNull();
+    });
+
+    it('keeps pulling container files when one of them fails', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const failingImageUrl = `${containerUrl}failing.jpg`;
+        const imageUrl = `${containerUrl}image.jpg`;
+        const containerModifiedAt = new Date('2026-06-19T07:17:00.000Z');
+        const failedFiles: FileFailedEvent[] = [];
+        const updateFile = localEngine.updateFile.bind(localEngine);
+        let failedDocuments = new Map<string, unknown[]>();
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({ instanceContainer: containerUrl, forClass: [expandIRI('foaf:Person')] }),
+        ];
+
+        FakeServer.respond(
+            containerUrl,
+            `
+                ${containerTurtle({
+                    [documentUrl]: { lastModifiedAt: new Date() },
+                    [failingImageUrl]: { lastModifiedAt: new Date() },
+                    [imageUrl]: { lastModifiedAt: new Date() },
+                })}
+                <${failingImageUrl}> a <http://www.w3.org/ns/iana/media-types/image/jpeg#Resource> .
+                <${imageUrl}> a <http://www.w3.org/ns/iana/media-types/image/jpeg#Resource> .
+                <> <https://vocab.noeldemartin.com/solid-extra/deepLastModified>
+                    "${containerModifiedAt.toISOString()}"^^<http://www.w3.org/2001/XMLSchema#dateTime> .
+            `,
+        );
+        FakeServer.respond(documentUrl, syncFixture('person.ttl', { documentUrl }));
+
+        vi.spyOn(localEngine, 'updateFile').mockImplementation((url, ...args) =>
+            url === failingImageUrl ? Promise.reject(new Error('Interrupted')) : updateFile(url, ...args),
+        );
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: true, files: [{ strategy: 'container' }] }],
+            onFileFailed: (event) => failedFiles.push(event),
+            onFinished: (result) => (failedDocuments = result.failedDocuments),
+        });
+
+        // Assert
+        expect(failedFiles).toEqual([{ url: failingImageUrl, error: new Error('Interrupted') }]);
+        expect(failedDocuments.size).toBe(0);
+        expect(await localEngine.getLocalFile(failingImageUrl)).toBeNull();
+        expect(await localEngine.getLocalFile(imageUrl)).toMatchObject({ url: imageUrl, mimeType: 'image/jpeg' });
+        expect((await localEngine.getDocumentsLastModifiedAt())[containerUrl]).not.toEqual(containerModifiedAt);
     });
 
     it('keeps files modified locally while they are pushed', async () => {
