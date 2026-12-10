@@ -6,7 +6,12 @@ import { CRDT_CREATED_AT_PREDICATE, RDF_TYPE_PREDICATE } from 'soukai-bis/lib/in
 import { normalizeRDFIRI } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
 import { getResourceOperationUrls } from 'soukai-bis/models/concerns/crdts';
 import { getCoreOperationModels } from 'soukai-bis/models/crdts/core-lazy';
-import { foldPropertyOperations, isPropertyOperation, valuesEqual } from 'soukai-bis/models/crdts/helpers';
+import {
+    foldPropertyOperations,
+    isPropertyOperation,
+    isTrackedHistoryPredicate,
+    valuesEqual,
+} from 'soukai-bis/models/crdts/helpers';
 import type Operation from 'soukai-bis/models/crdts/Operation';
 import type PropertyOperation from 'soukai-bis/models/crdts/PropertyOperation';
 import { findMetadataSubject } from 'soukai-bis/models/crdts/soft-deletes';
@@ -59,6 +64,7 @@ function getPropertyStates(
     operations: Operation[],
     managedProperties: Set<string>,
 ): PropertyState[] {
+    const isContainer = document.url.endsWith('/');
     const states = new Map<string, PropertyState>();
     const getState = (property: string) => {
         const key = normalizeRDFIRI(property);
@@ -70,7 +76,7 @@ function getPropertyStates(
     };
 
     for (const operation of operations) {
-        if (!isPropertyOperation(operation) || operation.hasPredicate(RDF_TYPE_PREDICATE)) {
+        if (!isPropertyOperation(operation) || !isTrackedHistoryPredicate(operation.predicate, { isContainer })) {
             continue;
         }
 
@@ -78,7 +84,7 @@ function getPropertyStates(
     }
 
     for (const quad of document.statements(resourceUrl)) {
-        if (quad.predicate.equals(RDF_TYPE_PREDICATE)) {
+        if (!isTrackedHistoryPredicate(quad.predicate, { isContainer })) {
             continue;
         }
 

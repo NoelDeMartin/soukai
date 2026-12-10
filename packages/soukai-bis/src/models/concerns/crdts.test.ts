@@ -1,4 +1,6 @@
 import { expandIRI, turtleToQuads } from '@noeldemartin/solid-utils';
+import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
+import { LDP_CONTAINS } from 'soukai-bis/lib/internals/rdf';
 import AddPropertyOperation from 'soukai-bis/models/crdts/AddPropertyOperation';
 import type Operation from 'soukai-bis/models/crdts/Operation';
 import type PropertyOperation from 'soukai-bis/models/crdts/PropertyOperation';
@@ -7,6 +9,8 @@ import SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
 import UnsetPropertyOperation from 'soukai-bis/models/crdts/UnsetPropertyOperation';
 import type { ModelWithUrl } from 'soukai-bis/models/types';
 import Group from 'soukai-bis/testing/stubs/Group';
+import Movie from 'soukai-bis/testing/stubs/Movie';
+import MoviesCollectionWithHistory from 'soukai-bis/testing/stubs/MoviesCollectionWithHistory';
 import { engine } from 'soukai-bis/testing/utils/engines';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -252,6 +256,129 @@ describe('CRDTs', () => {
         expect(propertyOperations(operations, 'member')).toHaveLength(3);
         expect(group.memberUrls?.slice().sort()).toEqual([`${BERSERK}Casca`, `${BERSERK}Griffith`, `${BERSERK}Guts`]);
         expect(group.makerUrl).toEqual(`${documentUrl}#griffith`);
+    });
+
+    it('excludes ldp:contains from container history operations', async () => {
+        // Arrange
+        const containerUrl = fakeContainerUrl();
+        const collection = (await MoviesCollectionWithHistory.create({
+            url: containerUrl,
+            name: 'Movies',
+        })) as ModelWithUrl<MoviesCollectionWithHistory>;
+
+        const movie = await Movie.create({ url: `${containerUrl}spirited-away#it`, title: 'Spirited Away' });
+
+        const freshCollection = await MoviesCollectionWithHistory.findOrFail(collection.url);
+
+        expect(freshCollection.resourceUrls).toEqual([movie.requireDocumentUrl()]);
+
+        vi.advanceTimersByTime(1000);
+
+        // Act
+        await freshCollection.update({
+            name: 'Studio Ghibli',
+            resourceUrls: [movie.requireDocumentUrl(), `${containerUrl}totoro`],
+        });
+
+        // Assert
+        const updatedCollection = await MoviesCollectionWithHistory.findOrFail(collection.url);
+        const operations = (await updatedCollection.loadRelation('operations')) as Operation[];
+        const containsOperations = operations.filter(
+            (operation) => (operation as PropertyOperation).property === LDP_CONTAINS,
+        );
+        const labelOperations = operations.filter(
+            (operation) => (operation as PropertyOperation).property === expandIRI('rdfs:label'),
+        );
+
+        expect(containsOperations).toHaveLength(0);
+        expect(labelOperations).toHaveLength(2);
+    });
+
+    it('ignores ldp:contains operations when syncing document operations', async () => {
+        // Arrange
+        const containerUrl = fakeContainerUrl();
+
+        await engine.createDocument(
+            containerUrl,
+            await turtleToQuads(
+                `
+                    @prefix ldp: <http://www.w3.org/ns/ldp#> .
+                    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                    @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+                    @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                    <>
+                        a ldp:Container, ldp:BasicContainer ;
+                        rdfs:label "Movies" .
+
+                    <#metadata>
+                        a crdt:Metadata ;
+                        crdt:resource <> ;
+                        crdt:createdAt "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
+
+                    <#op-contains>
+                        a crdt:SetPropertyOperation ;
+                        crdt:resource <> ;
+                        crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                        crdt:property ldp:contains ;
+                        crdt:value <${containerUrl}stale-movie> .
+                `,
+                { baseIRI: containerUrl },
+            ),
+        );
+        const movie = await Movie.create({ url: `${containerUrl}spirited-away#it`, title: 'Spirited Away' });
+        const collection = await MoviesCollectionWithHistory.findOrFail(containerUrl);
+        const updateDocumentSpy = vi.spyOn(engine, 'updateDocument');
+
+        // Act
+        await collection.syncOperations();
+
+        // Assert
+        expect(updateDocumentSpy).not.toHaveBeenCalled();
+        expect(collection.resourceUrls).toEqual([movie.requireDocumentUrl()]);
+    });
+
+    it('ignores rdf:type operations when syncing document operations', async () => {
+        // Arrange
+        const documentUrl = fakeDocumentUrl();
+
+        await engine.createDocument(
+            documentUrl,
+            await turtleToQuads(
+                `
+                    @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                    @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                    @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+                    @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                    <#it>
+                        a foaf:Group ;
+                        foaf:name "Band of the Falcon" .
+
+                    <#it-metadata>
+                        a crdt:Metadata ;
+                        crdt:resource <#it> ;
+                        crdt:createdAt "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
+
+                    <#it-op-type>
+                        a crdt:SetPropertyOperation ;
+                        crdt:resource <#it> ;
+                        crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                        crdt:property rdf:type ;
+                        crdt:value foaf:Organization .
+                `,
+                { baseIRI: documentUrl },
+            ),
+        );
+
+        const group = await Group.findOrFail(`${documentUrl}#it`);
+        const updateDocumentSpy = vi.spyOn(engine, 'updateDocument');
+
+        // Act
+        await group.syncOperations();
+
+        // Assert
+        expect(updateDocumentSpy).not.toHaveBeenCalled();
     });
 
     function propertyOperations(operations: unknown, property: string): PropertyOperation[] {

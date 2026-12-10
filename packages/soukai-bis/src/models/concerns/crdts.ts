@@ -26,6 +26,8 @@ import {
     getPropertyOperationKey,
     isLifecycleOperation,
     isPropertyOperation,
+    isTrackedHistoryOperation,
+    isTrackedHistoryPredicate,
     sortedOperations,
     valuesEqual,
 } from 'soukai-bis/models/crdts/helpers';
@@ -51,6 +53,7 @@ function createInceptionOperations(
     const schema = getSchema(model.static());
     const originalAttributes = objectWithoutEmpty(model.getOriginalAttributes());
     const staleRDFProperties = invade(model, ['_staleRDFProperties'])._staleRDFProperties;
+    const isContainer = model.requireUrl().endsWith('/');
 
     delete originalAttributes.url;
 
@@ -79,7 +82,7 @@ function createInceptionOperations(
         }
 
         for (const property of fieldProperties) {
-            if (staleRDFProperties?.has(property.value)) {
+            if (staleRDFProperties?.has(property.value) || !isTrackedHistoryPredicate(property, { isContainer })) {
                 continue;
             }
 
@@ -95,10 +98,6 @@ function createInceptionOperations(
     }
 
     return operations;
-}
-
-function isTrackedOperation(operation: Operation): boolean {
-    return !isPropertyOperation(operation) || !operation.hasPredicate(RDF_TYPE_PREDICATE);
 }
 
 function rewriteRDFPrefixAliases(
@@ -315,7 +314,10 @@ export function getDirtyDocumentsUpdates({
             continue;
         }
 
-        const updateOperations = (operations[model.url] ?? []).filter(isTrackedOperation);
+        const isContainer = model.url.endsWith('/');
+        const updateOperations = (operations[model.url] ?? []).filter((operation) =>
+            isTrackedHistoryOperation(operation, { isContainer }),
+        );
         const crdtOperations = [...updateOperations];
         const pendingSoftDeletion = model.getPendingSoftDeletion();
 
@@ -481,6 +483,7 @@ export async function syncDocumentOperations(documentUrl: string): Promise<{ upd
         getCoreOperationModels().map((operationModel) => operationModel.fromDocument(document).all()),
     );
 
+    const isContainer = documentUrl.endsWith('/');
     const operations = sortedOperations(promisedOperations.flat() as Operation[]);
     const propertyOperations = new Map<string, PropertyOperation[]>();
     const finalLifecycleOperations: Record<string, LifecycleOperation> = {};
@@ -492,7 +495,7 @@ export async function syncDocumentOperations(documentUrl: string): Promise<{ upd
             continue;
         }
 
-        if (!isPropertyOperation(operation)) {
+        if (!isPropertyOperation(operation) || !isTrackedHistoryPredicate(operation.predicate, { isContainer })) {
             continue;
         }
 

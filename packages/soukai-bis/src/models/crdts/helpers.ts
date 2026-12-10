@@ -1,5 +1,8 @@
-import type { Quad_Object } from '@rdfjs/types';
+import type { Quad_Object, Quad_Predicate } from '@rdfjs/types';
+import { RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import { normalizeRDFIRI } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
+import { isServerManagedPredicate } from 'soukai-bis/lib/internals/server-managed';
+import type { ServerManagedOptions } from 'soukai-bis/lib/internals/server-managed';
 import type AddPropertyOperation from 'soukai-bis/models/crdts/AddPropertyOperation';
 import type LifecycleOperation from 'soukai-bis/models/crdts/LifecycleOperation';
 import type Operation from 'soukai-bis/models/crdts/Operation';
@@ -114,6 +117,14 @@ export function isArrayPropertyOperation(
 
 export function isLifecycleOperation(operation: unknown): operation is LifecycleOperation {
     return isBootedModelInstance(operation, 'DeleteOperation') || isBootedModelInstance(operation, 'RestoreOperation');
+}
+
+export function isTrackedHistoryPredicate(predicate: Quad_Predicate, options: ServerManagedOptions): boolean {
+    return !predicate.equals(RDF_TYPE_PREDICATE) && !isServerManagedPredicate(predicate, options);
+}
+
+export function isTrackedHistoryOperation(operation: Operation, options: ServerManagedOptions): boolean {
+    return !isPropertyOperation(operation) || isTrackedHistoryPredicate(operation.predicate, options);
 }
 
 export function getPropertyOperationKey(operation: PropertyOperation): string {

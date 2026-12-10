@@ -21,6 +21,7 @@ import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import ContainersIndex from 'soukai-bis/lib/internals/ContainersIndex';
 import { parseIDBQuads, serializeIDBQuads } from 'soukai-bis/lib/internals/idb-quads';
 import { LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
+import { filterServerManagedQuads } from 'soukai-bis/lib/internals/server-managed';
 import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import type {
     LocalDocument,
@@ -56,7 +57,7 @@ export default class IndexedDBEngine extends LocalEngine {
 
         const containerUrl = requireSafeContainerUrl(url);
         const allQuads = Array.isArray(contents) ? contents : await jsonldToQuads(contents);
-        const quads = url.endsWith('/') ? this.filterContainerQuads(allQuads, { keepTypes: true }) : allQuads;
+        const quads = filterServerManagedQuads(allQuads, { isContainer: url.endsWith('/'), keepContainerTypes: true });
         const resources = serializeIDBQuads(quads);
 
         const localChangesUpdated = await this.withDocumentsTransaction(
@@ -117,7 +118,7 @@ export default class IndexedDBEngine extends LocalEngine {
         options?: LocalEngineWriteOptions,
     ): Promise<SolidResponse | null> {
         const isContainer = url.endsWith('/');
-        const updateOperations = this.filterDocumentOperations(url, operations);
+        const updateOperations = this.filterServerManagedOperations(url, operations);
 
         if (this.isEmptyUpdate(updateOperations, options)) {
             return null;

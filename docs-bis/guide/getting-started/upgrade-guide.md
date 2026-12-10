@@ -33,12 +33,12 @@ Write this page. Some breaking changes to cover:
 - History and tombstones can no longer be enabled or disabled at runtime, they're always configured in the schema (`history` and `tombstone`). `enableHistory()` and `disableHistory()` have been removed, use `runWithChangeTrackingDisabled()` to make changes without tracking history. `enableTombstone()` and `disableTombstone()` have also been removed, use `runWithTombstonesDisabled()` to delete models without leaving tombstones.
 - `rebuildAttributesFromHistory()` has been removed. Models' attributes are read from the document, and you can call `model.syncOperations()` to reconcile them with CRDT operations.
 - `getHistoryHash()` has been removed. If you need to compare histories, you can use the urls of the operations (`model.operations`).
+- `ignoreRdfPropertyHistory()` has been removed. `ldp:contains` is now excluded from CRDT history automatically.
 :::
 
 ::: warning TODO
 Review functionality that hasn't been migrated yet, and either implement it or document it as a breaking change above:
 
-- Overriding `ignoreRdfPropertyHistory()`. This is necessary to track containers history, because `ldp:contains` is managed by the server and shouldn't be tracked in CRDT operations. At the moment, history-enabled containers create inception operations for `ldp:contains` (stored as `crdt:property` values, so the engine doesn't filter them out), which become stale as soon as children are added or removed, and could cause `syncOperations()` or `SyncJob` to try to "correct" containment. Consider excluding `ldp:contains` from history automatically, or adding a field-level option to exclude fields from history.
 - Relation methods: `associate()` and `disassociate()` (belongs to one), `remove()` (has one), `clone()`, and `enable()`/`disable()`.
 - Errors: `IncompleteDocument`, `ResourceNotFound`, `InvalidModelDefinition`, and `InvalidModelAttributes` (replaced by `InvalidAttributesError`?).
 :::

@@ -6,6 +6,7 @@ import type { Quad } from '@rdfjs/types';
 import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
 import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
 import { LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
+import { removeServerManagedProperties } from 'soukai-bis/lib/internals/server-managed';
 import { requireSafeContainerUrl, safeContainerUrl } from 'soukai-bis/lib/internals/urls';
 
 import LocalEngine from './LocalEngine';
@@ -45,9 +46,7 @@ export default class InMemoryEngine extends LocalEngine {
         const quads = Array.isArray(contents) ? contents : await jsonldToQuads(contents);
         const graph = Array.isArray(contents) ? await quadsToJsonLD(contents) : contents;
 
-        if (url.endsWith('/')) {
-            this.removeContainerProperties(graph, { keepTypes: true });
-        }
+        removeServerManagedProperties(graph, { isContainer: url.endsWith('/') });
 
         this.documents[url] = {
             graph,
@@ -83,7 +82,7 @@ export default class InMemoryEngine extends LocalEngine {
         operations: EngineOperation[],
         options?: LocalEngineWriteOptions,
     ): Promise<SolidResponse | null> {
-        const updateOperations = this.filterDocumentOperations(url, operations);
+        const updateOperations = this.filterServerManagedOperations(url, operations);
 
         if (this.isEmptyUpdate(updateOperations, options)) {
             return null;

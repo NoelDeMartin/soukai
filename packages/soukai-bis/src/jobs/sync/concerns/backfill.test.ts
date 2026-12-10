@@ -1,7 +1,8 @@
 import { SolidDocument, turtleToQuadsSync } from '@noeldemartin/solid-utils';
-import { fakeDocumentUrl } from '@noeldemartin/testing';
+import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import { setRDFPrefixAliases } from 'soukai-bis/lib/rdf-prefix-aliases';
 import { isBootedModelInstance } from 'soukai-bis/models/registry';
+import MoviesCollectionWithHistory from 'soukai-bis/testing/stubs/MoviesCollectionWithHistory';
 import { describe, expect, it } from 'vite-plus/test';
 
 import { getBackfillOperations, getDocumentOperations } from './backfill';
@@ -240,6 +241,52 @@ describe('Backfill untracked changes', () => {
 
         expect(first?.url).toBeDefined();
         expect(first?.url).toEqual(second?.url);
+    });
+
+    it('ignores ldp:contains triples and operations on containers', async () => {
+        const containerUrl = fakeContainerUrl();
+        const quads = turtleToQuadsSync(
+            `
+                @prefix ldp: <http://www.w3.org/ns/ldp#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                <>
+                    a ldp:Container, ldp:BasicContainer ;
+                    rdfs:label "Movies" ;
+                    ldp:contains <${containerUrl}movie-1>, <${containerUrl}movie-2> .
+
+                <#metadata>
+                    a crdt:Metadata ;
+                    crdt:resource <> ;
+                    crdt:createdAt "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
+
+                <#op-label>
+                    a crdt:SetPropertyOperation ;
+                    crdt:resource <> ;
+                    crdt:property rdfs:label ;
+                    crdt:value "Movies" ;
+                    crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
+
+                <#op-contains>
+                    a crdt:SetPropertyOperation ;
+                    crdt:resource <> ;
+                    crdt:property ldp:contains ;
+                    crdt:value <${containerUrl}movie-1> ;
+                    crdt:date "2021-01-01T00:00:00.000Z"^^xsd:dateTime .
+            `,
+            { baseIRI: containerUrl },
+        );
+        const document = new SolidDocument(containerUrl, quads);
+        const operations = getBackfillOperations(
+            document,
+            await getDocumentOperations(document),
+            [containerUrl],
+            [MoviesCollectionWithHistory],
+        );
+
+        expect(operations).toHaveLength(0);
     });
 
     async function backfill(turtle: string, lastModified?: string) {

@@ -7,12 +7,8 @@ import type { DocumentLocalChanges, LocalChangesUpdate, LocalFile } from 'soukai
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
 import Job from 'soukai-bis/jobs/Job';
-import {
-    LDP_BASIC_CONTAINER_OBJECT,
-    LDP_CONTAINER_OBJECT,
-    LDP_CONTAINS_PREDICATE,
-    RDF_TYPE_PREDICATE,
-} from 'soukai-bis/lib/internals/rdf';
+import { LDP_CONTAINS_PREDICATE, RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
+import { filterServerManagedQuads } from 'soukai-bis/lib/internals/server-managed';
 import { LOCAL_URL_PROTOCOL } from 'soukai-bis/lib/urls';
 import { isCoreModel } from 'soukai-bis/models/core';
 import { getBootedModels } from 'soukai-bis/models/registry';
@@ -89,20 +85,15 @@ export default class MigrateLocalUrlsJob extends Job {
         const localChanges = await this.engine.getDocumentLocalChanges(containerUrl);
         const fileUrls = new Set((await this.engine.getLocalFiles({ containerUrl })).map((file) => file.url));
         const containerQuads = container.getQuads().filter((quad) => !fileUrls.has(quad.subject.value));
-        const metaQuads = containerQuads.filter(
-            (quad) =>
-                !quad.predicate.equals(LDP_CONTAINS_PREDICATE) &&
-                !(
-                    quad.predicate.equals(RDF_TYPE_PREDICATE) &&
-                    (quad.object.equals(LDP_CONTAINER_OBJECT) || quad.object.equals(LDP_BASIC_CONTAINER_OBJECT))
-                ),
-        );
+        const metaQuads = filterServerManagedQuads(containerQuads, { isContainer: true });
 
         if (metaQuads.length === 0 && !localChanges) {
             return;
         }
 
-        const migratedQuads = this.migrateQuads(containerQuads);
+        const migratedQuads = this.migrateQuads(
+            filterServerManagedQuads(containerQuads, { isContainer: true, keepContainerTypes: true }),
+        );
         const migratedLocalChanges = this.migrateDocumentLocalChanges(localChanges, migratedQuads);
 
         try {

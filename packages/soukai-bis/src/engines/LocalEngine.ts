@@ -7,14 +7,13 @@ import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
 import { mediaTypeToRDFType } from 'soukai-bis/lib/internals/files';
 import {
     CRDT_DATE_PREDICATE,
-    LDP_BASIC_CONTAINER_OBJECT,
-    LDP_CONTAINER_OBJECT,
     LDP_CONTAINS_PREDICATE,
     LDP_RESOURCE_OBJECT,
     PURL_MODIFIED_PREDICATE,
     RDF_TYPE_PREDICATE,
     XSD_DATE_TIME_TYPE,
 } from 'soukai-bis/lib/internals/rdf';
+import { getServerManagedContainerTypes } from 'soukai-bis/lib/internals/server-managed';
 import { requireSafeContainerUrl } from 'soukai-bis/lib/internals/urls';
 
 import Engine from './Engine';
@@ -260,10 +259,6 @@ export default abstract class LocalEngine extends Engine<
         }
     }
 
-    protected filterDocumentOperations(url: string, operations: EngineOperation[]): EngineOperation[] {
-        return url.endsWith('/') ? this.filterContainerOperations(operations) : operations;
-    }
-
     protected isEmptyUpdate(operations: EngineOperation[], options?: LocalEngineWriteOptions): boolean {
         return operations.length === 0 && !options?.lastModifiedAt && !options?.localChanges;
     }
@@ -299,10 +294,7 @@ export default abstract class LocalEngine extends Engine<
     protected containerQuads(url: string): Quad[] {
         const subject = new RDFNamedNode(url);
 
-        return [
-            new RDFQuad(subject, RDF_TYPE_PREDICATE, LDP_CONTAINER_OBJECT),
-            new RDFQuad(subject, RDF_TYPE_PREDICATE, LDP_BASIC_CONTAINER_OBJECT),
-        ];
+        return getServerManagedContainerTypes().map((type) => new RDFQuad(subject, RDF_TYPE_PREDICATE, type));
     }
 
     protected containerFilesQuads(containerUrl: string, files: LocalFile[]): Quad[] {

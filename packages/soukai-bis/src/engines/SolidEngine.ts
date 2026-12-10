@@ -14,6 +14,7 @@ import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
 import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
 import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
 import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
+import { filterServerManagedQuads } from 'soukai-bis/lib/internals/server-managed';
 
 import Engine from './Engine';
 import type { CreateDocumentInContainerOptions, FileWriteOptions } from './Engine';
@@ -69,7 +70,7 @@ export default class SolidEngine extends Engine {
             }
 
             const originalQuads = Array.isArray(contents) ? contents : await jsonldToQuads(contents);
-            const quads = url.endsWith('/') ? this.filterContainerQuads(originalQuads) : originalQuads;
+            const quads = filterServerManagedQuads(originalQuads, { isContainer: url.endsWith('/') });
             const body = quadsToTurtle(quads);
 
             return this.client.create(url, body, { method: url.endsWith('/') ? 'PUT' : 'PATCH' });
@@ -99,7 +100,7 @@ export default class SolidEngine extends Engine {
         options: SolidEngineUpdateOptions = {},
     ): Promise<SolidResponse | null> {
         return this.lock.run(async () => {
-            operations = url.endsWith('/') ? this.filterContainerOperations(operations) : operations;
+            operations = this.filterServerManagedOperations(url, operations);
             operations = this.filterSupersededOperations(operations);
 
             if (operations.length === 0) {

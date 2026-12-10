@@ -48,7 +48,8 @@ import Job from 'soukai-bis/jobs/Job';
 import { getExternalSourceUrl, isInExternalSource, type ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
 import type { JobListener, JobStatus } from 'soukai-bis/jobs/types';
 import { isNonRDFResource } from 'soukai-bis/lib/internals/files';
-import { LDP_CONTAINS_PREDICATE, RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
+import { RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
+import { isServerManagedPredicate } from 'soukai-bis/lib/internals/server-managed';
 import { safeContainerUrl } from 'soukai-bis/lib/internals/urls';
 import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/ComputedAttributesCache';
 import { getResourceOperationUrls } from 'soukai-bis/models/concerns/crdts';
@@ -546,7 +547,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 .getQuads()
                 .some(
                     (quad) =>
-                        !quad.predicate.equals(RDF_TYPE_PREDICATE) && !quad.predicate.equals(LDP_CONTAINS_PREDICATE),
+                        !quad.predicate.equals(RDF_TYPE_PREDICATE) &&
+                        !isServerManagedPredicate(quad.predicate, { isContainer: true }),
                 )
         );
     }

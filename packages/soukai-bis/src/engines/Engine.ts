@@ -1,18 +1,12 @@
-import { RDFNamedNode, isJsonLDGraph } from '@noeldemartin/solid-utils';
+import { RDFNamedNode } from '@noeldemartin/solid-utils';
 import type { JsonLD, JsonLDGraph, SolidDocument, SolidResponse } from '@noeldemartin/solid-utils';
 import { arrayChunk, arrayFilter, isInstanceOf, required, tap } from '@noeldemartin/utils';
 import type { Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
 import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
-import {
-    LDP_BASIC_CONTAINER,
-    LDP_BASIC_CONTAINER_OBJECT,
-    LDP_CONTAINER,
-    LDP_CONTAINER_OBJECT,
-    LDP_CONTAINS,
-    LDP_CONTAINS_PREDICATE,
-} from 'soukai-bis/lib/internals/rdf';
+import { LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
+import { hasServerManagedPredicates, isServerManagedPredicate } from 'soukai-bis/lib/internals/server-managed';
 import {
     createPropertyResetOperation,
     foldPropertyOperations,
@@ -203,27 +197,16 @@ export default abstract class Engine<
         return results;
     }
 
-    protected filterContainerQuads(quads: Quad[], options: { keepTypes?: boolean } = {}): Quad[] {
-        const childrenUrls = new Set(
-            quads.filter((quad) => quad.predicate.equals(LDP_CONTAINS_PREDICATE)).map((quad) => quad.object.value),
-        );
+    protected filterServerManagedOperations(url: string, operations: EngineOperation[]): EngineOperation[] {
+        const options = { isContainer: url.endsWith('/') };
 
-        return quads.filter((quad) => {
-            if (quad.predicate.equals(LDP_CONTAINS_PREDICATE) || childrenUrls.has(quad.subject.value)) {
-                return false;
-            }
+        if (!hasServerManagedPredicates(options)) {
+            return operations;
+        }
 
-            if (quad.object.equals(LDP_CONTAINER_OBJECT) || quad.object.equals(LDP_BASIC_CONTAINER_OBJECT)) {
-                return !!options.keepTypes;
-            }
-
-            return true;
-        });
-    }
-
-    protected filterContainerOperations(operations: EngineOperation[]): EngineOperation[] {
         return operations.filter(
-            (operation) => !(operation instanceof PropertyOperation) || !operation.hasPredicate(LDP_CONTAINS_PREDICATE),
+            (operation) =>
+                !(operation instanceof PropertyOperation) || !isServerManagedPredicate(operation.predicate, options),
         );
     }
 
@@ -308,24 +291,6 @@ export default abstract class Engine<
 
         for (const arrayOperation of laterArrayOperations) {
             replacements.set(arrayOperation, null);
-        }
-    }
-
-    protected removeContainerProperties(graph: JsonLD | JsonLDGraph, options: { keepTypes?: boolean } = {}): void {
-        if (isJsonLDGraph(graph)) {
-            for (const resource of graph['@graph']) {
-                this.removeContainerProperties(resource, options);
-            }
-
-            return;
-        }
-
-        delete graph[LDP_CONTAINS];
-
-        if (!options.keepTypes) {
-            const types = graph['@type'] ? (Array.isArray(graph['@type']) ? graph['@type'] : [graph['@type']]) : [];
-
-            graph['@type'] = types.filter((type) => type !== LDP_CONTAINER && type !== LDP_BASIC_CONTAINER);
         }
     }
 }

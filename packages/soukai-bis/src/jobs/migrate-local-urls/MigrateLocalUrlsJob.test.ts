@@ -286,6 +286,39 @@ describe('MigrateLocalUrlsJob', () => {
         });
     });
 
+    it('ignores child triples when migrating containers', async () => {
+        // Arrange
+        const localContainerUrl = Movie.defaultContainerUrl;
+        const movieDocumentUrl = `${localContainerUrl}movie-1`;
+        const remoteContainerUrl = fakeContainerUrl({ baseUrl: 'https://my-pod.com/' });
+
+        await engine.createDocument(
+            localContainerUrl,
+            await turtleToQuads(
+                `
+                    @prefix ldp: <http://www.w3.org/ns/ldp#> .
+                    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+                    <>
+                        a ldp:Container, ldp:BasicContainer ;
+                        rdfs:label "My Movies" .
+                    <${movieDocumentUrl}> rdfs:label "Child metadata" .
+                `,
+                { baseIRI: localContainerUrl },
+            ),
+        );
+        await Movie.create({ url: `${movieDocumentUrl}#it`, title: 'Spirited Away' });
+
+        // Act
+        await MigrateLocalUrlsJob.run({
+            migrations: { [localContainerUrl]: remoteContainerUrl },
+        });
+
+        // Assert
+        expect(JSON.stringify(engine.documents[remoteContainerUrl]?.graph)).toContain('My Movies');
+        expect(JSON.stringify(engine.documents[remoteContainerUrl]?.graph)).not.toContain('Child metadata');
+    });
+
     function fixture<T = string>(name: string, replacements: Record<string, string> = {}): T {
         return loadFixture<T>(new URL(`./testing/fixtures/${name}`, import.meta.url), replacements);
     }
