@@ -21,6 +21,7 @@ catalog:
     vite-plus: 1.10.0
 overrides:
     vite@*: 'catalog:'
+    'vitepress@1>vite': ^5.4.14
     vitest@*: 'catalog:'
 minimumReleaseAgeExclude:
     - '@noeldemartin/*'
