@@ -5,8 +5,8 @@ import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import type { SchemaRelationDefinition } from 'soukai-bis/models/relations';
-import { isMultiModelRelationClass } from 'soukai-bis/models/relations/helpers';
 import { getRelatedClass, getRelatedClasses } from 'soukai-bis/models/relations/utils';
+import { isMultiModelRelationClass } from 'soukai-bis/models/relations/utils/helpers';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
 import ComputedAttribute from './ComputedAttribute';

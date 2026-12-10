@@ -1,4 +1,4 @@
-import { arrayFrom, arrayUnique, required, tap } from '@noeldemartin/utils';
+import { arrayFrom, arrayUnique, required, tap, uuid } from '@noeldemartin/utils';
 import type { Constructor, Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
@@ -10,10 +10,16 @@ import type Model from 'soukai-bis/models/Model';
 import type { GetModelInput, ModelConstructor, ModelsCache } from 'soukai-bis/models/types';
 import { buildModelsCache, isModelClass, isModelClassOrSubclass } from 'soukai-bis/models/utils';
 
-import { isMultiModelRelation, isSingleModelRelation } from './helpers';
-import { DETACHED_MODELS, MODELS_IN_SAME_DOCUMENT, MODEL_IN_SAME_DOCUMENT, NEW_MODEL, NEW_MODELS } from './internals';
-import type { OnDeleteAction } from './schema';
-import type { GetRelatedModelInput, RelationConstructor } from './types';
+import { isMultiModelRelation, isSingleModelRelation } from './utils/helpers';
+import {
+    DETACHED_MODELS,
+    MODELS_IN_SAME_DOCUMENT,
+    MODEL_IN_SAME_DOCUMENT,
+    NEW_MODEL,
+    NEW_MODELS,
+} from './utils/internals';
+import type { OnDeleteAction } from './utils/schema';
+import type { GetRelatedModelInput, RelationConstructor } from './utils/types';
 
 export interface AttachOptions {
     mintUrl?: boolean;
@@ -149,12 +155,17 @@ export default abstract class Relation<
         return required(this.foreignKeyName);
     }
 
+    public attachesWithoutLoading(): boolean {
+        return false;
+    }
+
     public unload(): void {
         this.related = undefined;
+        this.documentModelsLoaded = false;
     }
 
     public async save(model: Related): Promise<Related> {
-        if (!this.remainsUnloadedAfterAttach()) {
+        if (!this.remainsUnloadedAfterAttach() && !this.canAttachWhileUnloaded(model)) {
             this.assertLoaded('save');
         }
 
@@ -206,12 +217,16 @@ export default abstract class Relation<
         return true;
     }
 
-    protected attachesWithoutLoading(): boolean {
+    protected canAttachWhileUnloaded(_: Related): boolean {
         return false;
     }
 
+    protected validateClearForeignAttributes(_: Related[], __?: DetachOptions): void {
+        // nothing to do here, only relations with foreign keys need validation.
+    }
+
     protected remainsUnloadedAfterAttach(): boolean {
-        return !this.loaded && this.parent.exists() && this.attachesWithoutLoading();
+        return !this.loaded && this.parent.exists() && !this.isEmpty() && this.attachesWithoutLoading();
     }
 
     protected assertLoaded(method: string): void {
@@ -226,6 +241,23 @@ export default abstract class Relation<
         }
 
         throw new SoukaiError(`The "${method}" method can't be called before loading the relationship`);
+    }
+
+    protected resolveModel(modelOrAttributes: Related | GetRelatedModelInput<RelatedClass, ForeignKeyName>): Related {
+        return modelOrAttributes instanceof this.relatedClass
+            ? (modelOrAttributes as Related)
+            : this.relatedClass.newInstance(this.addForeignAttributes(modelOrAttributes));
+    }
+
+    protected mintRelatedUrl(model: Related): void {
+        model.mintUrl(
+            this.usingSameDocument
+                ? {
+                      documentUrl: this.parent.getDocumentUrl() ?? undefined,
+                      resourceHash: uuid(),
+                  }
+                : { containerUrl: this.resolveRelatedContainerUrl() ?? this.parent.url },
+        );
     }
 
     protected detachModel(model: Related, options: DetachOptions = {}): void {

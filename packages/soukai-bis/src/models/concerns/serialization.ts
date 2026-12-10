@@ -2,7 +2,8 @@ import { invade, isArray, required } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import type Model from 'soukai-bis/models/Model';
 import { requireBootedModel } from 'soukai-bis/models/registry';
-import { isMultiModelRelation, isSingleModelRelation } from 'soukai-bis/models/relations/helpers';
+import type Relation from 'soukai-bis/models/relations/Relation';
+import { isMultiModelRelation, isSingleModelRelation } from 'soukai-bis/models/relations/utils/helpers';
 import {
     MODELS_IN_OTHER_DOCUMENT_IDS,
     MODELS_IN_SAME_DOCUMENT,
@@ -10,8 +11,7 @@ import {
     MODEL_IN_SAME_DOCUMENT,
     NEW_MODEL,
     NEW_MODELS,
-} from 'soukai-bis/models/relations/internals';
-import type Relation from 'soukai-bis/models/relations/Relation';
+} from 'soukai-bis/models/relations/utils/internals';
 import type { LegacyTimestamps } from 'soukai-bis/models/types';
 
 export interface SerializedRelation {

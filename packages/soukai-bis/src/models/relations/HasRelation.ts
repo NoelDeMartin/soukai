@@ -1,4 +1,6 @@
 import { arrayFrom, objectOnly } from '@noeldemartin/utils';
+import { isUsingSameDocument } from 'soukai-bis/models/concerns/rdf';
+import { emitModelInstanceEvent } from 'soukai-bis/models/events';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import type { GetModelInput, ModelConstructor } from 'soukai-bis/models/types';
@@ -7,7 +9,8 @@ import { ZodArray } from 'zod';
 
 import type Relation from './Relation';
 import type { DetachOptions } from './Relation';
-import type { GetRelatedModelInput } from './types';
+import { validateForeignKeysRemoval } from './utils/foreign-keys';
+import type { GetRelatedModelInput } from './utils/types';
 
 export default class HasRelation<
     Parent extends Model = Model,
@@ -78,5 +81,60 @@ export default class HasRelation<
         if (foreignValue === foreignKey) {
             related.setAttribute(foreignKeyName, undefined);
         }
+    }
+
+    protected validateClearForeignAttributes(
+        this: Relation<Parent, Related, RelatedClass, ForeignKeyName>,
+        models: Related[],
+        options: DetachOptions = {},
+    ): void {
+        const foreignKey = this.parent.getAttribute(this.localKeyName);
+
+        if (options.delete || !foreignKey) {
+            return;
+        }
+
+        const foreignKeyName = this.requireForeignKeyName();
+
+        for (const model of models) {
+            const foreignValue = model.getAttribute(foreignKeyName);
+            const isReferencingParent = Array.isArray(foreignValue)
+                ? foreignValue.includes(foreignKey)
+                : foreignValue === foreignKey;
+
+            if (isReferencingParent) {
+                validateForeignKeysRemoval(model, foreignKeyName, [foreignKey]);
+            }
+        }
+    }
+
+    protected async persistRemovedModels(
+        this: Relation<Parent, Related, RelatedClass, ForeignKeyName>,
+        models: Related[],
+    ): Promise<void> {
+        const existingModels = models.filter((model) => model.exists());
+
+        if (existingModels.length === 0) {
+            return;
+        }
+
+        const now = new Date();
+        const documentUrl = this.parent.getDocumentUrl();
+        const sameDocumentModels = existingModels.filter((model) =>
+            isUsingSameDocument(documentUrl, this as Relation, model),
+        );
+        const otherDocumentModels = existingModels.filter((model) => !sameDocumentModels.includes(model));
+
+        for (const model of otherDocumentModels) {
+            await model.save({ date: now });
+        }
+
+        if (sameDocumentModels.length > 0 && this.parent.exists()) {
+            await this.parent.save({ date: now });
+
+            return;
+        }
+
+        await emitModelInstanceEvent(this.parent, 'updated');
     }
 }

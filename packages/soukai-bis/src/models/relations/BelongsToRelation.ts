@@ -1,8 +1,10 @@
+import { isTruthy } from '@noeldemartin/utils';
 import type Model from 'soukai-bis/models/Model';
 import type { GetModelInput, ModelConstructor } from 'soukai-bis/models/types';
 
 import type Relation from './Relation';
-import type { GetRelatedModelInput } from './types';
+import { validateForeignKeysRemoval } from './utils/foreign-keys';
+import type { GetRelatedModelInput } from './utils/types';
 
 export default class BelongsToRelation<
     Parent extends Model = Model,
@@ -44,5 +46,24 @@ export default class BelongsToRelation<
         if (foreignValue === foreignKey) {
             this.parent.setAttribute(foreignKeyName, undefined);
         }
+    }
+
+    protected validateClearForeignAttributes(
+        this: Relation<Parent, Related, RelatedClass, ForeignKeyName>,
+        models: Related[],
+    ): void {
+        if (this.parent.isMarkedForDeletion()) {
+            return;
+        }
+
+        const foreignKeyName = this.requireForeignKeyName();
+        const foreignValue = this.parent.getAttribute(foreignKeyName);
+        const removedKeys = models.map((model) => model.getAttribute(this.localKeyName)).filter(isTruthy);
+
+        if (removedKeys.length === 0 || (!Array.isArray(foreignValue) && !removedKeys.includes(foreignValue))) {
+            return;
+        }
+
+        validateForeignKeysRemoval(this.parent, foreignKeyName, removedKeys);
     }
 }

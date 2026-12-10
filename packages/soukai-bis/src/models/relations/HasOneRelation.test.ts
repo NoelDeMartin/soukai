@@ -1,6 +1,7 @@
 import { fakeResourceUrl } from '@noeldemartin/testing';
 import InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
 import { requireEngine, setEngine } from 'soukai-bis/engines/state';
+import InvalidAttributeError from 'soukai-bis/errors/InvalidAttributeError';
 import { CRDT_RESOURCE } from 'soukai-bis/lib/internals/rdf';
 import { bootModels } from 'soukai-bis/models/registry';
 import { defineSchema } from 'soukai-bis/models/schema';
@@ -14,9 +15,11 @@ import User from 'soukai-bis/testing/stubs/User';
 import WatchAction from 'soukai-bis/testing/stubs/WatchAction';
 import { tombstoneJsonLD } from 'soukai-bis/testing/utils/rdf';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import { z } from 'zod';
 
-import { hasOne } from './fluent';
-import { DETACHED_MODELS } from './internals';
+import type HasOneRelation from './HasOneRelation';
+import { hasOne } from './utils/fluent';
+import { DETACHED_MODELS } from './utils/internals';
 
 describe('HasOneRelation', () => {
     it('loads related model', async () => {
@@ -357,5 +360,98 @@ describe('HasOneRelation', () => {
 
         // Assert
         expect(action).toBeNull();
+    });
+
+    it('removes related model in another document without deleting it', async () => {
+        // Arrange
+        const user = await User.create({ name: 'Alice' });
+        const post = await Post.create({ title: 'Hello', authorUrl: user.url });
+
+        await user.loadRelation('lastPost');
+
+        // Act
+        await user.relatedLastPost.remove();
+
+        // Assert
+        const freshPost = await Post.findOrFail(post.requireUrl());
+
+        expect(user.lastPost).toBeNull();
+        expect(freshPost.authorUrl).toBeUndefined();
+    });
+
+    it('removes related model in the same document without deleting it', async () => {
+        // Arrange
+        const movie = await Movie.create({ title: 'Spiderman' });
+        const action = await movie.relatedAction.create({ startTime: new Date() });
+
+        // Act
+        await movie.relatedAction.remove();
+
+        // Assert
+        const freshMovie = await Movie.findOrFail(movie.requireUrl());
+        const freshAction = await WatchAction.find(action.requireUrl());
+
+        expect(movie.action).toBeNull();
+        expect(freshMovie.action).toBeNull();
+        expect(freshAction).not.toBeNull();
+        expect(freshAction?.objectUrl).toBeUndefined();
+    });
+
+    it('skips saving unsaved models on remove', async () => {
+        // Arrange
+        const user = await User.create({ name: 'Alice' });
+
+        await user.loadRelation('lastPost');
+
+        const unsavedPost = user.relatedLastPost.attach({ title: 'Draft' });
+
+        // Act
+        await user.relatedLastPost.remove();
+
+        // Assert
+        expect(user.lastPost).toBeNull();
+        expect(unsavedPost.exists()).toBe(false);
+        expect(unsavedPost.authorUrl).toBeUndefined();
+    });
+
+    it('validates required foreign keys before mutating on detach and remove', async () => {
+        // Arrange
+        const RequiredChildSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Thing'],
+            fields: {
+                parentUrl: z.string(),
+            },
+        });
+        class RequiredChild extends RequiredChildSchema {}
+
+        const RequiredParentSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Thing'],
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                child: hasOne('RequiredChild' as any, 'parentUrl'),
+            },
+        });
+        class RequiredParent extends RequiredParentSchema {
+            declare public child: RequiredChild | undefined;
+            declare public relatedChild: HasOneRelation<RequiredParent, RequiredChild, typeof RequiredChild>;
+        }
+
+        bootModels({ RequiredChild, RequiredParent });
+
+        const parent = await RequiredParent.create();
+
+        await parent.loadRelation('child');
+
+        const child = await parent.relatedChild.create({});
+
+        // Act & Assert
+        expect(() => parent.relatedChild.detach()).toThrow(InvalidAttributeError);
+        expect(parent.child).toBe(child);
+        expect(child.parentUrl).toBe(parent.url);
+
+        await expect(parent.relatedChild.remove()).rejects.toThrow(InvalidAttributeError);
+        expect(parent.child).toBe(child);
     });
 });

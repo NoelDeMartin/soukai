@@ -5,7 +5,7 @@ import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourc
 import type TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import { bootModels } from 'soukai-bis/models/registry';
-import { belongsToMany } from 'soukai-bis/models/relations/fluent';
+import { belongsToMany } from 'soukai-bis/models/relations/utils/fluent';
 import { defineSchema } from 'soukai-bis/models/schema';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import Rating from 'soukai-bis/testing/stubs/Rating';

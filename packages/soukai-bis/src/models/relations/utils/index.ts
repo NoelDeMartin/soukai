@@ -3,7 +3,7 @@ import { getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import { requireBootedModel } from 'soukai-bis/models/registry';
 import type Relation from 'soukai-bis/models/relations/Relation';
-import type { SchemaRelationDefinition } from 'soukai-bis/models/relations/schema';
+import type { SchemaRelationDefinition } from 'soukai-bis/models/relations/utils/schema';
 import { remote } from 'soukai-bis/models/remote';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 

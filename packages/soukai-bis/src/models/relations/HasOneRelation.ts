@@ -4,9 +4,9 @@ import type Model from 'soukai-bis/models/Model';
 import type { GetModelInput, ModelConstructor } from 'soukai-bis/models/types';
 
 import HasRelation from './HasRelation';
-import { MODEL_IN_SAME_DOCUMENT, NEW_MODEL } from './internals';
 import type { LoadFromDocumentRDFOptions, RelationLoadOptions } from './Relation';
 import SingleModelRelation from './SingleModelRelation';
+import { MODEL_IN_SAME_DOCUMENT, NEW_MODEL } from './utils/internals';
 
 export default class HasOneRelation<
     Parent extends Model = Model,
@@ -37,6 +37,26 @@ export default class HasOneRelation<
 
             delete this[NEW_MODEL];
         }
+    }
+
+    public isEmpty(): boolean | null {
+        if (!this.usingSameDocument && !this.loaded && this.parent.exists()) {
+            return null;
+        }
+
+        return super.isEmpty();
+    }
+
+    public async remove(): Promise<void> {
+        this.assertLoaded('remove');
+
+        const related = this.detach();
+
+        if (!related) {
+            return;
+        }
+
+        await this.persistRemovedModels([related]);
     }
 
     private async loadRelatedModel(options: RelationLoadOptions): Promise<Related | null> {

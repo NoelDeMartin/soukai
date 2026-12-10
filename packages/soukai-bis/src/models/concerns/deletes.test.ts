@@ -1,5 +1,5 @@
 import { bootModels } from 'soukai-bis/models/registry';
-import { belongsToMany, belongsToOne, hasOne } from 'soukai-bis/models/relations/fluent';
+import { belongsToMany, belongsToOne, hasOne } from 'soukai-bis/models/relations/utils/fluent';
 import { defineSchema } from 'soukai-bis/models/schema';
 import type { ModelWithUrl } from 'soukai-bis/models/types';
 import Episode from 'soukai-bis/testing/stubs/Episode';

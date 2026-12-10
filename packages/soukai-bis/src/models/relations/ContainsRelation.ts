@@ -1,20 +1,19 @@
-import { tap } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import type Container from 'soukai-bis/models/ldp/Container';
 import type Model from 'soukai-bis/models/Model';
 import { isBootedModelInstance } from 'soukai-bis/models/registry';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
-import { CLASS_MARKER } from './internals';
 import MultiModelRelation from './MultiModelRelation';
-import type { RelationLoadOptions } from './Relation';
-import type { GetRelatedModelInput } from './types';
+import type { DetachOptions, RelationLoadOptions } from './Relation';
+import { CLASS_MARKER } from './utils/internals';
+import type { GetRelatedModelInput, RelatedModelReferences } from './utils/types';
 
 export default class ContainsRelation<
     Parent extends Container = Container,
     Related extends Model = Model,
     RelatedClass extends ModelConstructor<Related> = ModelConstructor<Related>,
-> extends MultiModelRelation<Parent, Related, RelatedClass, never> {
+> extends MultiModelRelation<Parent, Related, RelatedClass, never, [options: { delete: true }]> {
     public static [CLASS_MARKER] = ['ContainsRelation', ...MultiModelRelation[CLASS_MARKER]];
 
     public constructor(parent: Parent, relatedClass: RelatedClass) {
@@ -63,9 +62,7 @@ export default class ContainsRelation<
     }
 
     public async load(options: RelationLoadOptions = {}): Promise<Related[]> {
-        this.related = await this.loadContainedModels(options);
-
-        return this.related;
+        return this.setLoadedModels(await this.loadContainedModels(options));
     }
 
     public async loadFromDocumentRDF(): Promise<void> {
@@ -76,30 +73,61 @@ export default class ContainsRelation<
         return this.parent.resourceUrls.length === 0;
     }
 
-    public async create(attributes?: GetRelatedModelInput<RelatedClass, never>): Promise<Related> {
-        this.assertParentExists();
+    public detach(related: RelatedModelReferences<Related>, options: { delete: true }): Related[] {
+        this.assertDetachDeletesModels(options);
 
-        const related = this.relatedClass.newInstance(
-            this.addForeignAttributes(attributes ?? ({} as GetRelatedModelInput<RelatedClass, never>)),
-        );
-
-        related.url || related.mintUrl({ containerUrl: this.parent.url });
-
-        return tap(this.attach(related), (model) => this.save(model));
+        return super.detach(related, options);
     }
 
-    public async save(model: Related): Promise<Related> {
+    public detachAll(options: { delete: true }): Related[] {
+        this.assertDetachDeletesModels(options);
+
+        return super.detachAll(options);
+    }
+
+    public create(attributes?: GetRelatedModelInput<RelatedClass, never>): Promise<Related>;
+    public create(attributes: GetRelatedModelInput<RelatedClass, never>[]): Promise<Related[]>;
+    public async create(
+        attributes?: GetRelatedModelInput<RelatedClass, never> | GetRelatedModelInput<RelatedClass, never>[],
+    ): Promise<Related | Related[]> {
         this.assertParentExists();
 
-        return tap(model, async () => {
-            const containerUrl = this.parent.url;
+        if (Array.isArray(attributes)) {
+            return this.save(attributes.map((modelAttributes) => this.resolveModel(modelAttributes)));
+        }
+
+        return this.save(this.resolveModel(attributes ?? ({} as GetRelatedModelInput<RelatedClass, never>)));
+    }
+
+    public save(model: Related): Promise<Related>;
+    public save(models: Related[]): Promise<Related[]>;
+    public async save(modelOrModels: Related | Related[]): Promise<Related | Related[]> {
+        this.assertParentExists();
+
+        const models = Array.isArray(modelOrModels) ? modelOrModels : [modelOrModels];
+        const containerUrl = this.parent.url;
+
+        for (const model of models) {
+            if (this.loaded || this.isEmpty()) {
+                this.attachModel(model);
+            }
 
             await model.save({ containerUrl });
 
             this.setForeignAttributes(model);
+        }
 
-            await this.parent.save();
-        });
+        return Array.isArray(modelOrModels) ? models : models[0]!;
+    }
+
+    protected resolveModel(modelOrAttributes: Related | GetRelatedModelInput<RelatedClass, never>): Related {
+        const model = super.resolveModel(modelOrAttributes);
+
+        if (!model.url && this.parent.url) {
+            model.mintUrl({ containerUrl: this.parent.url });
+        }
+
+        return model;
     }
 
     protected assertParentExists(): void {
@@ -108,6 +136,17 @@ export default class ContainsRelation<
         }
 
         throw new SoukaiError("Cannot save a model because the container doesn't exist");
+    }
+
+    private assertDetachDeletesModels(options?: DetachOptions): void {
+        if (options?.delete) {
+            return;
+        }
+
+        throw new SoukaiError(
+            "Models contained in a container can't be detached without deleting them, " +
+                'use the { delete: true } option instead.',
+        );
     }
 
     private async loadContainedModels(options: RelationLoadOptions): Promise<Related[]> {

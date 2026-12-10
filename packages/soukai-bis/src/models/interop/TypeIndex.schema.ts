@@ -1,4 +1,4 @@
-import { documentContainsMany } from 'soukai-bis/models/relations/fluent';
+import { documentContainsMany } from 'soukai-bis/models/relations/utils/fluent';
 import { defineSchema } from 'soukai-bis/models/schema';
 
 export default defineSchema({

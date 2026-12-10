@@ -1,4 +1,4 @@
-import { belongsToMany } from 'soukai-bis/models/relations/fluent';
+import { belongsToMany } from 'soukai-bis/models/relations/utils/fluent';
 import { defineSchema } from 'soukai-bis/models/schema';
 import { rdfProperty } from 'soukai-bis/zod/soukai';
 import { array, url } from 'zod';

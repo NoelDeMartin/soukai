@@ -2,7 +2,7 @@ import { fakeContainerUrl } from '@noeldemartin/testing';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
 import { clearCache } from 'soukai-bis/models/computed-attributes/helpers';
 import Metadata from 'soukai-bis/models/crdts/Metadata';
-import { NEW_MODEL } from 'soukai-bis/models/relations/internals';
+import { NEW_MODEL } from 'soukai-bis/models/relations/utils/internals';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import Post from 'soukai-bis/testing/stubs/Post';
 import User from 'soukai-bis/testing/stubs/User';

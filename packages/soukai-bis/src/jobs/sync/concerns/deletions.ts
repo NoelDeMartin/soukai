@@ -10,8 +10,8 @@ import type Operation from 'soukai-bis/models/crdts/Operation';
 import { getFieldRDFProperties, getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import { requireBootedModel } from 'soukai-bis/models/registry';
-import { isMultiModelRelation } from 'soukai-bis/models/relations/helpers';
-import { MODELS_IN_SAME_DOCUMENT } from 'soukai-bis/models/relations/internals';
+import { isMultiModelRelation } from 'soukai-bis/models/relations/utils/helpers';
+import { MODELS_IN_SAME_DOCUMENT } from 'soukai-bis/models/relations/utils/internals';
 import type { ModelConstructor, ModelsCache } from 'soukai-bis/models/types';
 import { isArrayField } from 'soukai-bis/zod/utils';
 

@@ -461,6 +461,10 @@ export function getDeleteModelsOperations(
             continue;
         }
 
+        if (!model.relatedTombstone.loaded) {
+            model.relatedTombstone.related = null;
+        }
+
         const tombstone = model.relatedTombstone.attach({ deletedAt: date });
 
         tombstone.mintUrl();

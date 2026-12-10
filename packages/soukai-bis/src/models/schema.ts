@@ -22,8 +22,8 @@ import Model from './Model';
 import type { ModelConstructorOptions } from './Model';
 import HasOneRelation from './relations/HasOneRelation';
 import OperationsRelation from './relations/OperationsRelation';
-import { SchemaRelationDefinition } from './relations/schema';
-import type { SchemaModelRelations, SchemaRelations } from './relations/schema';
+import { SchemaRelationDefinition } from './relations/utils/schema';
+import type { SchemaModelRelations, SchemaRelations } from './relations/utils/schema';
 import type { ModelConstructor, ModelInstanceType, ModelWithUrl } from './types';
 import { isModelClass } from './utils';
 

@@ -13,7 +13,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import z from 'zod';
 
 import { bootModels } from './registry';
-import { belongsToMany } from './relations/fluent';
+import { belongsToMany } from './relations/utils/fluent';
 import { defineSchema } from './schema';
 
 describe('Model urls', () => {

@@ -130,7 +130,7 @@ console.log(user.posts);
 
 The return type is inferred from the relation definition, so `posts` will be typed as `Post[]`. Relations with a single model, such as `belongsToOne` or `hasOne`, return the related model or `null` if it doesn't exist.
 
-You can also check whether a relation has been loaded with `isRelationLoaded`, or load it only if necessary with `loadRelationIfUnloaded`.
+You can also check whether a relation has been loaded with `isRelationLoaded`, or load it only if necessary with `loadRelationIfUnloaded`. Both `loadRelation` and `loadRelationIfUnloaded` accept an optional `{ includeSoftDeleted: true }` option (note that `loadRelationIfUnloaded` ignores these options when the relation is already loaded).
 
 ### Relation instances
 
@@ -142,13 +142,21 @@ const posts = await user.relatedPosts.load();
 console.log(posts);
 ```
 
-The `Relation` instance comes with some helper methods to manage related models:
+Relation methods come in **in-memory** and **persisted** variants. In-memory methods only update relation state and foreign keys, so changes are persisted the next time the models are saved; persisted methods save to the engine immediately:
 
-- `create`: Creates a new related model, setting foreign keys automatically.
-- `attach`: Associates a model (or a new model created from the given attributes) without saving it.
-- `save`: Associates a model and saves it.
-- `detach`: Removes the association between models. You can also pass the `{ delete: true }` option to [mark the detached models for deletion](../advanced/bag-of-tricks.md#marking-models-for-deletion).
-- `delete`: Deletes related models.
+| Action                  | In-memory                       | Persisted                     |
+| ----------------------- | ------------------------------- | ----------------------------- |
+| Link new model          | `attach(attrs)`                 | `create(attrs)`               |
+| Link existing model     | `attach(model)`                 | `save(model)`                 |
+| Unlink without deleting | `detach(...)`                   | `remove(...)`                 |
+| Unlink & delete         | `detach(..., { delete: true })` | `delete(...)`                 |
+| Clear all (multi-model) | `detachAll(...)`                | `removeAll()` / `deleteAll()` |
+
+A few details to keep in mind:
+
+- **Bulk operations:** On multi-model relations, `attach`, `save`, and `create` accept either a single item or an array, batching parent saves into a single write for `usingSameDocument()` and `belongsToMany` relations.
+- **Clearing relations:** Multi-model relations provide dedicated `detachAll()`, `removeAll()`, and `deleteAll()` methods rather than clearing everything when called without arguments. On `contains` and `documentContainsMany`, `detach()` / `detachAll()` require `{ delete: true }` and `remove()` / `removeAll()` are unavailable. Attached `contains` models must also be saved on their own, not via the container.
+- **Working with URLs:** Multi-model `detach()`, `remove()`, and `delete()` also accept resource URLs (or arrays of models/URLs) once the relation is loaded. On `belongsToOne` and `belongsToMany`, you can also manipulate foreign-key URLs directly without loading the relation using `associate()` and `disassociate()`.
 
 Relation instances are also typed automatically from the schema, so `user.relatedPosts.create()` will return a `Post`. However, their parent will be typed using the schema model rather than your model class. If you need to access methods defined in your class through `relation.parent`, check out how to [type relation parents](../advanced/bag-of-tricks.md#typing-relation-parents).
 

@@ -14,7 +14,7 @@ import Container from './ldp/Container';
 import Resource from './ldp/Resource';
 import { bootModels } from './registry';
 import type { BootOptions } from './registry';
-import { bootCoreRelations } from './relations/core';
+import { bootCoreRelations } from './relations/utils/core';
 import type { ModelConstructor } from './types';
 
 const coreModels = {

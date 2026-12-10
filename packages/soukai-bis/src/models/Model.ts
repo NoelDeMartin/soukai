@@ -94,11 +94,12 @@ import ModelBuilder from './ModelBuilder';
 import type { FindFromRDFOptions, FromJsonLDOptions, FromRDFOptions, FromTurtleOptions } from './ModelBuilder';
 import type HasManyRelation from './relations/HasManyRelation';
 import type HasOneRelation from './relations/HasOneRelation';
-import { isContainsRelation, isMultiModelRelation, isSingleModelRelation } from './relations/helpers';
-import { DETACHED_MODELS, NEW_MODEL, NEW_MODELS } from './relations/internals';
 import type Relation from './relations/Relation';
-import type { GetLoadedRelationModels, SchemaRelationDefinition, SchemaRelations } from './relations/schema';
+import type { RelationLoadOptions } from './relations/Relation';
 import { createRelation } from './relations/utils';
+import { isMultiModelRelation, isSingleModelRelation } from './relations/utils/helpers';
+import { DETACHED_MODELS, NEW_MODEL, NEW_MODELS } from './relations/utils/internals';
+import type { GetLoadedRelationModels, SchemaRelationDefinition, SchemaRelations } from './relations/utils/schema';
 import type { Schema, SchemaComputedAttributeDefinition, TimestampField } from './schema';
 import type {
     AuthorizationProtocol,
@@ -660,10 +661,13 @@ export default class Model<
         return this._relations[name] as Relation;
     }
 
-    public async loadRelation<K extends RelationName>(name: K): Promise<GetLoadedRelationModels<Relations[K]>> {
+    public async loadRelation<K extends RelationName>(
+        name: K,
+        options?: RelationLoadOptions,
+    ): Promise<GetLoadedRelationModels<Relations[K]>> {
         const relation = this.getRelation(name);
 
-        await relation.load();
+        await relation.load(options);
         await emitModelInstanceEvent(this.__instance(), 'relation-loaded', { relation });
 
         return relation.related as GetLoadedRelationModels<Relations[K]>;
@@ -686,9 +690,10 @@ export default class Model<
 
     public async loadRelationIfUnloaded<K extends RelationName>(
         name: K,
+        options?: RelationLoadOptions,
     ): Promise<GetLoadedRelationModels<Relations[K]>> {
         if (!this.isRelationLoaded(name)) {
-            await this.loadRelation(name);
+            await this.loadRelation(name, options);
         }
 
         return this.getRelation(name).related as GetLoadedRelationModels<Relations[K]>;
@@ -1724,6 +1729,10 @@ export default class Model<
             return;
         }
 
+        if (!this.relatedMetadata.loaded) {
+            this.relatedMetadata.related = null;
+        }
+
         const metadata = this.relatedMetadata.attach({
             resourceUrl: this.url,
             createdAt: this.hasTimestamp('createdAt') ? (timestamps.createdAt ?? new Date()) : undefined,
@@ -1985,8 +1994,6 @@ export default class Model<
                 continue;
             }
 
-            const isContainsRelationInstance = isContainsRelation(relation);
-
             if (
                 isSingleModelRelation(relation) &&
                 relation[NEW_MODEL] &&
@@ -2007,9 +2014,7 @@ export default class Model<
 
             relation
                 .getLoadedModels()
-                .filter(
-                    (model: Model) => isContainsRelationInstance || isUsingSameDocument(documentUrl, relation, model),
-                )
+                .filter((model: Model) => isUsingSameDocument(documentUrl, relation, model))
                 .forEach((model: Model) => model.populateDocumentModels(documentModels));
         }
     }

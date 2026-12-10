@@ -1,14 +1,14 @@
-import { type Nullable, tap, uuid } from '@noeldemartin/utils';
+import { type Nullable, tap } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { emitModelInstanceEvent } from 'soukai-bis/models/events';
 import { canonicalModel } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import type { GetModelInput, ModelConstructor } from 'soukai-bis/models/types';
 
-import { CLASS_MARKER, MODEL_IN_OTHER_DOCUMENT_ID, MODEL_IN_SAME_DOCUMENT, NEW_MODEL } from './internals';
 import Relation from './Relation';
-import type { DetachOptions, RelationLoadOptions } from './Relation';
-import type { GetRelatedModelInput } from './types';
+import type { AttachOptions, DetachOptions, RelationLoadOptions } from './Relation';
+import { CLASS_MARKER, MODEL_IN_OTHER_DOCUMENT_ID, MODEL_IN_SAME_DOCUMENT, NEW_MODEL } from './utils/internals';
+import type { GetRelatedModelInput } from './utils/types';
 
 export default abstract class SingleModelRelation<
     Parent extends Model = Model,
@@ -32,22 +32,26 @@ export default abstract class SingleModelRelation<
         this._related && this.setInverseRelations(this._related);
     }
 
-    public attach(model: Related, options?: { mintUrl?: boolean }): Related;
-    public attach(
-        attributes: GetRelatedModelInput<RelatedClass, ForeignKeyName>,
-        options?: { mintUrl?: boolean },
-    ): Related;
+    public unload(): void {
+        super.unload();
+
+        delete this[NEW_MODEL];
+        delete this[MODEL_IN_SAME_DOCUMENT];
+        delete this[MODEL_IN_OTHER_DOCUMENT_ID];
+    }
+
+    public attach(model: Related, options?: AttachOptions): Related;
+    public attach(attributes: GetRelatedModelInput<RelatedClass, ForeignKeyName>, options?: AttachOptions): Related;
 
     public attach(
         modelOrAttributes: Related | GetRelatedModelInput<RelatedClass, ForeignKeyName>,
-        options?: { mintUrl?: boolean },
+        options?: AttachOptions,
     ): Related {
-        const model =
-            modelOrAttributes instanceof this.relatedClass
-                ? (modelOrAttributes as Related)
-                : this.relatedClass.newInstance(this.addForeignAttributes(modelOrAttributes));
+        return tap(this.resolveModel(modelOrAttributes), (model) => {
+            if (!this.canAttachWhileUnloaded(model)) {
+                this.assertLoaded('attach');
+            }
 
-        return tap(model, () => {
             if (this.loaded && this.related && !this.isRelated(model)) {
                 throw new SoukaiError(
                     'The "attach" method can\'t be called because a related model already exists, ' +
@@ -56,14 +60,7 @@ export default abstract class SingleModelRelation<
             }
 
             if (options?.mintUrl) {
-                model.mintUrl(
-                    this.usingSameDocument
-                        ? {
-                              documentUrl: this.parent.getDocumentUrl() ?? undefined,
-                              resourceHash: uuid(),
-                          }
-                        : { containerUrl: this.resolveRelatedContainerUrl() ?? this.parent.url },
-                );
+                this.mintRelatedUrl(model);
             }
 
             this.setRelated(model);
@@ -74,20 +71,32 @@ export default abstract class SingleModelRelation<
     }
 
     public detach(options: DetachOptions = {}): Related | null {
-        const related = this.forgetRelated();
+        this.assertLoaded('detach');
+
+        const related = this.related;
 
         if (!related) {
             return null;
         }
 
+        this.validateClearForeignAttributes([related], options);
+        this.forgetRelated();
         this.detachModel(related, options);
 
         return related;
     }
 
     public async delete(): Promise<void> {
-        if (this.related && this.softDeletes(this.related)) {
-            await this.related.softDelete();
+        this.assertLoaded('delete');
+
+        const related = this.related;
+
+        if (!related) {
+            return;
+        }
+
+        if (this.softDeletes(related)) {
+            await related.softDelete();
 
             this.forgetRelated();
 
@@ -96,11 +105,7 @@ export default abstract class SingleModelRelation<
             return;
         }
 
-        const related = this.detach({ delete: true });
-
-        if (!related) {
-            return;
-        }
+        this.detach({ delete: true });
 
         await this.deleteDetachedModels([related]);
     }

@@ -9,13 +9,13 @@ import { getFieldRDFProperties, getSchema } from 'soukai-bis/models/internals/mo
 import { getDocumentQuads, isBlankNodeUrl, quadsSourceDocumentUrls } from 'soukai-bis/models/internals/rdf';
 import type Model from 'soukai-bis/models/Model';
 import type { Relation } from 'soukai-bis/models/relations';
-import { isMultiModelRelation, isSingleModelRelation } from 'soukai-bis/models/relations/helpers';
+import { isMultiModelRelation, isSingleModelRelation } from 'soukai-bis/models/relations/utils/helpers';
 import {
     MODELS_IN_SAME_DOCUMENT,
     MODEL_IN_SAME_DOCUMENT,
     NEW_MODEL,
     NEW_MODELS,
-} from 'soukai-bis/models/relations/internals';
+} from 'soukai-bis/models/relations/utils/internals';
 import type { ModelConstructor, ModelWithUrl, ModelsCache } from 'soukai-bis/models/types';
 import { buildModelsCache } from 'soukai-bis/models/utils';
 import { castToJavaScript, hasMalformedRDFObjects } from 'soukai-bis/zod/utils';

@@ -34,11 +34,12 @@ Write this page. Some breaking changes to cover:
 - `rebuildAttributesFromHistory()` has been removed. Models' attributes are read from the document, and you can call `model.syncOperations()` to reconcile them with CRDT operations.
 - `getHistoryHash()` has been removed. If you need to compare histories, you can use the urls of the operations (`model.operations`).
 - `ignoreRdfPropertyHistory()` has been removed. `ldp:contains` is now excluded from CRDT history automatically.
+- Some relation methods have been removed: `clone()`, `enable()`, and `disable()` (use `autoload(false)` in the schema or `runWithChangeTrackingDisabled()` / `runWithTombstonesDisabled()` instead).
+- `HasOneRelation.remove()` (and `remove()` across `belongsToOne`, `belongsToMany`, `hasOne`, and `hasMany`) now detaches and saves without deleting the related model; use `delete()` to delete it instead. On multi-model relations, clearing all related models uses dedicated `detachAll()`, `removeAll()`, and `deleteAll()` methods, and `BelongsToManyRelation.disassociate()` requires a URL (or array of URLs) argument.
 :::
 
 ::: warning TODO
 Review functionality that hasn't been migrated yet, and either implement it or document it as a breaking change above:
 
-- Relation methods: `associate()` and `disassociate()` (belongs to one), `remove()` (has one), `clone()`, and `enable()`/`disable()`.
 - Errors: `IncompleteDocument`, `ResourceNotFound`, `InvalidModelDefinition`, and `InvalidModelAttributes` (replaced by `InvalidAttributesError`?).
 :::

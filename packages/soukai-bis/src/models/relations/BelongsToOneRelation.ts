@@ -4,9 +4,9 @@ import type Model from 'soukai-bis/models/Model';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
 import BelongsToRelation from './BelongsToRelation';
-import { MODEL_IN_OTHER_DOCUMENT_ID, MODEL_IN_SAME_DOCUMENT } from './internals';
-import type { LoadFromDocumentRDFOptions, RelationLoadOptions } from './Relation';
+import type { DetachOptions, LoadFromDocumentRDFOptions, RelationLoadOptions } from './Relation';
 import SingleModelRelation from './SingleModelRelation';
+import { MODEL_IN_OTHER_DOCUMENT_ID, MODEL_IN_SAME_DOCUMENT } from './utils/internals';
 
 export default class BelongsToOneRelation<
     Parent extends Model = Model,
@@ -43,6 +43,97 @@ export default class BelongsToOneRelation<
         return !this.parent.getAttribute(this.requireForeignKeyName());
     }
 
+    public associate(url: string): void {
+        const foreignKeyName = this.requireForeignKeyName();
+
+        if (this.parent.getAttribute(foreignKeyName) === url) {
+            return;
+        }
+
+        this.parent.setAttribute(foreignKeyName, url);
+
+        if (this.related) {
+            this.clearInverseRelations(this.related);
+        }
+
+        if (this.loaded) {
+            this.unload();
+        }
+
+        delete this[MODEL_IN_OTHER_DOCUMENT_ID];
+    }
+
+    public disassociate(): void {
+        this.parent.setAttribute(this.requireForeignKeyName(), undefined);
+
+        const related = this.forgetRelated();
+
+        if (related) {
+            this.clearInverseRelations(related);
+        }
+
+        delete this[MODEL_IN_OTHER_DOCUMENT_ID];
+    }
+
+    public detach(options: DetachOptions = {}): Related | null {
+        this.assertLoaded('detach');
+
+        if (!this.related && !this.isEmpty()) {
+            if (!this.parent.isMarkedForDeletion()) {
+                this.disassociate();
+            }
+
+            return null;
+        }
+
+        return super.detach(options);
+    }
+
+    public async remove(): Promise<void> {
+        this.assertLoaded('remove');
+
+        const hadForeignKey = !this.isEmpty();
+        const related = this.detach();
+
+        if ((!related && !hadForeignKey) || !this.parent.exists()) {
+            return;
+        }
+
+        await this.parent.save();
+    }
+
+    public async delete(): Promise<void> {
+        this.assertLoaded('delete');
+
+        if (!this.related && !this.isEmpty()) {
+            const existing = await this.loadRelatedModel({ includeSoftDeleted: true });
+
+            if (existing) {
+                if (existing.isSoftDeleted()) {
+                    return;
+                }
+
+                this.related = existing;
+
+                await super.delete();
+
+                return;
+            }
+
+            if (!this.parent.isMarkedForDeletion()) {
+                this.disassociate();
+            }
+
+            if (this.parent.exists()) {
+                await this.parent.save();
+            }
+
+            return;
+        }
+
+        await super.delete();
+    }
+
     public setForeignAttributes(related: Related): void {
         const foreignKey = related.getAttribute(this.localKeyName);
 
@@ -53,6 +144,12 @@ export default class BelongsToOneRelation<
         }
 
         this.parent.setAttribute(this.requireForeignKeyName(), foreignKey);
+    }
+
+    protected canAttachWhileUnloaded(model: Related): boolean {
+        const foreignKey = this.parent.getAttribute(this.requireForeignKeyName());
+
+        return !!foreignKey && foreignKey === model.getAttribute(this.localKeyName);
     }
 
     private async loadRelatedModel(options: RelationLoadOptions): Promise<Related | null> {

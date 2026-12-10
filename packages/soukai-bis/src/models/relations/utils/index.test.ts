@@ -10,7 +10,7 @@ import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
 import { url } from 'zod';
 
 import { belongsToOne } from './fluent';
-import { getRelatedClass, getRelatedClasses } from './utils';
+import { getRelatedClass, getRelatedClasses } from './index';
 
 describe('Relation utils', () => {
     it('gets related classes', async () => {

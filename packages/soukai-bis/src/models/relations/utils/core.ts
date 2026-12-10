@@ -1,9 +1,9 @@
-import BelongsToManyRelation from './BelongsToManyRelation';
-import BelongsToOneRelation from './BelongsToOneRelation';
-import ContainsRelation from './ContainsRelation';
-import HasManyRelation from './HasManyRelation';
-import HasOneRelation from './HasOneRelation';
-import IsContainedByRelation from './IsContainedByRelation';
+import BelongsToManyRelation from '../BelongsToManyRelation';
+import BelongsToOneRelation from '../BelongsToOneRelation';
+import ContainsRelation from '../ContainsRelation';
+import HasManyRelation from '../HasManyRelation';
+import HasOneRelation from '../HasOneRelation';
+import IsContainedByRelation from '../IsContainedByRelation';
 
 export function bootCoreRelations(): void {
     if (BelongsToManyRelation.inverseHasRelationClasses.length > 0) {

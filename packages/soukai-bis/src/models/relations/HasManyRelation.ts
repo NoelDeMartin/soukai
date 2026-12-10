@@ -4,9 +4,10 @@ import type Model from 'soukai-bis/models/Model';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
 import HasRelation from './HasRelation';
-import { MODELS_IN_SAME_DOCUMENT } from './internals';
 import MultiModelRelation from './MultiModelRelation';
 import type { LoadFromDocumentRDFOptions, RelationLoadOptions } from './Relation';
+import { MODELS_IN_SAME_DOCUMENT } from './utils/internals';
+import type { RelatedModelReferences } from './utils/types';
 
 export default class HasManyRelation<
     Parent extends Model = Model,
@@ -14,9 +15,7 @@ export default class HasManyRelation<
     RelatedClass extends ModelConstructor<Related> = ModelConstructor<Related>,
 > extends mixed(MultiModelRelation, [HasRelation])<Parent, Related, RelatedClass> {
     public async load(options: RelationLoadOptions = {}): Promise<Related[]> {
-        this.related = await this.loadRelatedModels(options);
-
-        return this.related;
+        return this.setLoadedModels(await this.loadRelatedModels(options));
     }
 
     public async loadFromDocumentRDF(quads: Quad[], options: LoadFromDocumentRDFOptions = {}): Promise<void> {
@@ -40,7 +39,19 @@ export default class HasManyRelation<
         return super.isEmpty();
     }
 
-    protected attachesWithoutLoading(): boolean {
+    public async remove(related: RelatedModelReferences<Related>): Promise<void> {
+        this.assertLoaded('remove');
+
+        await this.persistRemovedModels(this.detach(related));
+    }
+
+    public async removeAll(): Promise<void> {
+        this.assertLoaded('removeAll');
+
+        await this.persistRemovedModels(this.detachAll());
+    }
+
+    public attachesWithoutLoading(): boolean {
         return !this.usingSameDocument;
     }
 

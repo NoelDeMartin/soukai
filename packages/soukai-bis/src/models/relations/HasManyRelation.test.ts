@@ -1,9 +1,16 @@
+import InvalidAttributeError from 'soukai-bis/errors/InvalidAttributeError';
+import { bootModels } from 'soukai-bis/models/registry';
+import { defineSchema } from 'soukai-bis/models/schema';
 import type { ModelWithTimestamps, ModelWithUrl } from 'soukai-bis/models/types';
 import Post from 'soukai-bis/testing/stubs/Post';
 import User from 'soukai-bis/testing/stubs/User';
 import { engine } from 'soukai-bis/testing/utils/engines';
 import { metadataJsonLD } from 'soukai-bis/testing/utils/rdf';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
+import { z } from 'zod';
+
+import type HasManyRelation from './HasManyRelation';
+import { hasMany } from './utils/fluent';
 
 describe('HasManyRelation', () => {
     it('creates related models', async () => {
@@ -134,5 +141,165 @@ describe('HasManyRelation', () => {
         expect(post.isMarkedForDeletion()).toBe(false);
         expect(engine.documents[post.requireDocumentUrl()]).toBeUndefined();
         expect(updatedCount).toBe(1);
+    });
+
+    it('supports bulk create, remove, removeAll, and deleteAll', async () => {
+        // Arrange
+        const alice = await User.create({ name: 'Alice' });
+
+        await alice.loadRelation('posts');
+
+        // Act - Bulk create
+        const [first, second] = await alice.relatedPosts.create([{ title: 'First' }, { title: 'Second' }]);
+
+        // Assert - Bulk create
+        expect(alice.posts).toHaveLength(2);
+
+        // Arrange - Remove unsaved
+        const draft = alice.relatedPosts.attach({ title: 'Draft' });
+
+        // Act - Remove unsaved
+        await alice.relatedPosts.remove(draft);
+
+        // Assert - Remove unsaved
+        expect(draft.exists()).toBe(false);
+        expect(alice.posts).toHaveLength(2);
+
+        // Act - Remove by URL
+        await alice.relatedPosts.remove(first!.requireUrl());
+
+        // Assert - Remove by URL
+        const freshFirst = await Post.findOrFail(first!.requireUrl());
+
+        expect(alice.posts).toHaveLength(1);
+        expect(freshFirst.authorUrl).toBeUndefined();
+
+        // Act - Remove all
+        await alice.relatedPosts.removeAll();
+
+        // Assert - Remove all
+        const freshSecond = await Post.findOrFail(second!.requireUrl());
+
+        expect(alice.posts).toHaveLength(0);
+        expect(freshSecond.authorUrl).toBeUndefined();
+
+        // Arrange - Delete all
+        const [third, fourth] = await alice.relatedPosts.create([{ title: 'Third' }, { title: 'Fourth' }]);
+
+        // Act - Delete all
+        await alice.relatedPosts.deleteAll();
+
+        // Assert - Delete all
+        expect(alice.posts).toHaveLength(0);
+        expect(await Post.find(third!.requireUrl())).toBeNull();
+        expect(await Post.find(fourth!.requireUrl())).toBeNull();
+    });
+
+    it('batches parent saves for usingSameDocument() and decides remove() per model', async () => {
+        // Arrange
+        const ItemSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Thing'],
+            fields: {
+                name: z.string(),
+                listUrl: z.string().optional(),
+            },
+        });
+        class Item extends ItemSchema {}
+
+        const ItemListSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['ItemList'],
+            fields: {
+                name: z.string(),
+            },
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                items: hasMany('Item' as any, 'listUrl').usingSameDocument(),
+            },
+        });
+        class ItemList extends ItemListSchema {
+            declare public items: Item[] | undefined;
+            declare public relatedItems: HasManyRelation<ItemList, Item, typeof Item>;
+        }
+
+        bootModels({ Item, ItemList });
+
+        const list = await ItemList.create({ name: 'Groceries' });
+        const saveSpy = vi.spyOn(list, 'save');
+
+        // Act - Bulk create
+        const [apples, bananas] = await list.relatedItems.create([{ name: 'Apples' }, { name: 'Bananas' }]);
+
+        // Assert - Bulk create
+        expect(saveSpy).toHaveBeenCalledTimes(1);
+        expect(list.items).toHaveLength(2);
+
+        // Act - Remove
+        await list.relatedItems.remove(apples!);
+
+        // Assert - Remove
+        const freshList = await ItemList.findOrFail(list.requireUrl());
+        const freshApples = await Item.find(apples!.requireUrl());
+
+        expect(freshList.items).toHaveLength(1);
+        expect(freshList.items?.[0]?.url).toBe(bananas!.url);
+        expect(freshApples).not.toBeNull();
+        expect(freshApples?.listUrl).toBeUndefined();
+
+        // Arrange - Reload with unsaved drafts
+        await freshList.loadRelation('items');
+
+        const draft = freshList.relatedItems.attach({ name: 'Oranges' });
+
+        // Act - Reload with unsaved drafts
+        await freshList.loadRelation('items');
+
+        // Assert - Reload with unsaved drafts
+        expect(freshList.items).toContain(draft);
+    });
+
+    it('validates required foreign keys before mutating on detach and remove', async () => {
+        // Arrange
+        const RequiredPostSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Article'],
+            fields: {
+                title: z.string(),
+                authorUrl: z.string(),
+            },
+        });
+        class RequiredPost extends RequiredPostSchema {}
+
+        const AuthorSchema = defineSchema({
+            rdfContexts: { default: 'http://xmlns.com/foaf/0.1/' },
+            rdfClasses: ['Person'],
+            fields: { name: z.string() },
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                posts: hasMany('RequiredPost' as any, 'authorUrl'),
+            },
+        });
+        class Author extends AuthorSchema {
+            declare public posts: RequiredPost[] | undefined;
+            declare public relatedPosts: HasManyRelation<Author, RequiredPost, typeof RequiredPost>;
+        }
+
+        bootModels({ RequiredPost, Author });
+
+        const author = await Author.create({ name: 'Alice' });
+
+        await author.relatedPosts.create({ title: 'Hello' });
+        await author.loadRelation('posts');
+
+        const loadedPost = author.posts![0]!;
+
+        // Act & Assert
+        expect(() => author.relatedPosts.detach(loadedPost)).toThrow(InvalidAttributeError);
+        expect(author.posts).toHaveLength(1);
+        expect(loadedPost.authorUrl).toBe(author.url);
+
+        await expect(author.relatedPosts.remove(loadedPost)).rejects.toThrow(InvalidAttributeError);
+        expect(author.posts).toHaveLength(1);
     });
 });

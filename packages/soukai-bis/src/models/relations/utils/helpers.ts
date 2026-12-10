@@ -1,11 +1,10 @@
 import { arrayFrom } from '@noeldemartin/utils';
 
-import type ContainsRelation from './ContainsRelation';
-import type DocumentContainsManyRelation from './DocumentContainsManyRelation';
+import type DocumentContainsManyRelation from '../DocumentContainsManyRelation';
+import type MultiModelRelation from '../MultiModelRelation';
+import type Relation from '../Relation';
+import type SingleModelRelation from '../SingleModelRelation';
 import { CLASS_MARKER } from './internals';
-import type MultiModelRelation from './MultiModelRelation';
-import type Relation from './Relation';
-import type SingleModelRelation from './SingleModelRelation';
 
 export function isMultiModelRelation(relation: Relation): relation is MultiModelRelation {
     return isMultiModelRelationClass(relation.constructor);
@@ -20,10 +19,6 @@ export function isSingleModelRelation(relation: Relation): relation is SingleMod
         CLASS_MARKER in relation.constructor &&
         arrayFrom(relation.constructor[CLASS_MARKER]).includes('SingleModelRelation')
     );
-}
-
-export function isContainsRelation(relation: Relation): relation is ContainsRelation {
-    return isContainsRelationClass(relation.constructor);
 }
 
 export function isContainsRelationClass(relationClass: Function): boolean {

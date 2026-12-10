@@ -10,7 +10,7 @@ import type { GetModelInput, ModelConstructor } from 'soukai-bis/models/types';
 
 import type { RelationLoadOptions } from './Relation';
 import SingleModelRelation from './SingleModelRelation';
-import type { GetRelatedModelInput } from './types';
+import type { GetRelatedModelInput } from './utils/types';
 
 export default class IsContainedByRelation<
     Parent extends Model = Model,

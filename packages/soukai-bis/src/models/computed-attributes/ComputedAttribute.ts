@@ -2,6 +2,9 @@ import { Semaphore, isInstanceOf } from '@noeldemartin/utils';
 import RelationNotLoaded from 'soukai-bis/errors/RelationNotLoaded';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import type Model from 'soukai-bis/models/Model';
+import type Relation from 'soukai-bis/models/relations/Relation';
+import { isMultiModelRelation, isSingleModelRelation } from 'soukai-bis/models/relations/utils/helpers';
+import { NEW_MODEL, NEW_MODELS } from 'soukai-bis/models/relations/utils/internals';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
 import ComputedAttributesCache from './ComputedAttributesCache';
@@ -145,8 +148,28 @@ export default class ComputedAttribute<TValue = unknown> {
 
             return updatedValue;
         } finally {
-            loadedRelations.forEach(({ model, relation }) => model.getRelation(relation).unload());
+            loadedRelations.forEach(({ model, relation }) =>
+                this.unloadPreservingUnsavedModels(model.getRelation(relation)),
+            );
         }
+    }
+
+    private unloadPreservingUnsavedModels(relation: Relation): void {
+        if (isSingleModelRelation(relation) && relation[NEW_MODEL] && !relation[NEW_MODEL].exists()) {
+            return;
+        }
+
+        const unsavedModels = isMultiModelRelation(relation)
+            ? (relation[NEW_MODELS] ?? []).filter((model) => !model.exists())
+            : [];
+
+        if (unsavedModels.length > 0 && !relation.attachesWithoutLoading()) {
+            return;
+        }
+
+        relation.unload();
+
+        unsavedModels.forEach((model) => relation.attach(model));
     }
 
     private async runUpdateValue(

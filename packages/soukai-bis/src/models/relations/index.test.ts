@@ -1,8 +1,10 @@
+import { bootModels } from 'soukai-bis/models/registry';
 import type BelongsToManyRelation from 'soukai-bis/models/relations/BelongsToManyRelation';
 import type ContainsRelation from 'soukai-bis/models/relations/ContainsRelation';
 import type HasManyRelation from 'soukai-bis/models/relations/HasManyRelation';
 import type HasOneRelation from 'soukai-bis/models/relations/HasOneRelation';
 import Blogger from 'soukai-bis/models/relations/testing/stubs/Blogger';
+import { defineSchema } from 'soukai-bis/models/schema';
 import type Movie from 'soukai-bis/testing/stubs/Movie';
 import Post from 'soukai-bis/testing/stubs/Post';
 import type PostsCollection from 'soukai-bis/testing/stubs/PostsCollection';
@@ -12,6 +14,9 @@ import type Show from 'soukai-bis/testing/stubs/Show';
 import type User from 'soukai-bis/testing/stubs/User';
 import type WatchAction from 'soukai-bis/testing/stubs/WatchAction';
 import { describe, expect, expectTypeOf, it } from 'vite-plus/test';
+import { z } from 'zod';
+
+import { DocumentContainsManyRelation, SingleModelRelation, hasMany } from './index';
 
 describe('Relations', () => {
     it('loads has many relations from the parent container', async () => {
@@ -112,5 +117,63 @@ describe('Relations', () => {
         expectTypeOf<Movie['relatedAction']>().toEqualTypeOf<
             HasOneRelation<Movie, WatchAction, typeof WatchAction, 'objectUrl'>
         >();
+    });
+
+    it('exports SingleModelRelation and DocumentContainsManyRelation', () => {
+        expect(SingleModelRelation).toBeDefined();
+        expect(DocumentContainsManyRelation).toBeDefined();
+    });
+
+    it('forwards RelationLoadOptions in Model.loadRelation and Model.loadRelationIfUnloaded', async () => {
+        // Arrange
+        const SoftChildSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Thing'],
+            history: true,
+            timestamps: true,
+            fields: {
+                name: z.string(),
+                parentUrl: z.string().optional(),
+            },
+        });
+        class SoftChild extends SoftChildSchema {}
+
+        const SoftParentSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Thing'],
+            fields: { name: z.string() },
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                children: hasMany('SoftChild' as any, 'parentUrl'),
+            },
+        });
+        class SoftParent extends SoftParentSchema {
+            declare public children: SoftChild[] | undefined;
+            declare public relatedChildren: HasManyRelation<SoftParent, SoftChild, typeof SoftChild>;
+        }
+
+        bootModels({ SoftChild, SoftParent });
+        SoftChild.useSoftDeletes();
+
+        const parent = await SoftParent.create({ name: 'Parent' });
+        const active = await SoftChild.create({ name: 'Active', parentUrl: parent.url });
+        const deleted = await SoftChild.create({ name: 'Deleted', parentUrl: parent.url });
+
+        await deleted.softDelete();
+
+        // Act & Assert - Load unloaded
+        const loadedWithDeleted = await parent.loadRelationIfUnloaded('children', { includeSoftDeleted: true });
+
+        expect(loadedWithDeleted.map((child) => child.url)).toEqual(expect.arrayContaining([active.url, deleted.url]));
+
+        // Act & Assert - Reload
+        const loadedActiveOnly = await parent.loadRelation('children', { includeSoftDeleted: false });
+
+        expect(loadedActiveOnly.map((child) => child.url)).toEqual([active.url]);
+
+        // Act & Assert - Load already loaded
+        const stillActiveOnly = await parent.loadRelationIfUnloaded('children', { includeSoftDeleted: true });
+
+        expect(stillActiveOnly.map((child) => child.url)).toEqual([active.url]);
     });
 });

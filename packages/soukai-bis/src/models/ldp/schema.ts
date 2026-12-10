@@ -1,4 +1,4 @@
-import type { SchemaRelations } from '../relations/schema';
+import type { SchemaRelations } from '../relations/utils/schema';
 import { defineSchema } from '../schema';
 import type { SchemaComputed, SchemaConfig, SchemaFields, SchemaTimestamps } from '../schema';
 import Container from './Container';

@@ -1,9 +1,9 @@
 import { isSubclassOf } from '@noeldemartin/utils';
 import type { Nullable } from '@noeldemartin/utils';
 import { requireBootedModel } from 'soukai-bis/models/registry';
-import { isContainsRelationClass } from 'soukai-bis/models/relations/helpers';
-import { isCoreRelation } from 'soukai-bis/models/relations/names';
 import { getRelatedClass } from 'soukai-bis/models/relations/utils';
+import { isContainsRelationClass } from 'soukai-bis/models/relations/utils/helpers';
+import { isCoreRelation } from 'soukai-bis/models/relations/utils/names';
 
 import type { ContainerConstructor, ModelConstructor } from '../types';
 import { getContainerName, isModelClass } from '../utils';

@@ -2,13 +2,13 @@ import type Container from 'soukai-bis/models/ldp/Container';
 import type Model from 'soukai-bis/models/Model';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
-import BelongsToManyRelation from './BelongsToManyRelation';
-import BelongsToOneRelation from './BelongsToOneRelation';
-import ContainsRelation from './ContainsRelation';
-import DocumentContainsManyRelation from './DocumentContainsManyRelation';
-import HasManyRelation from './HasManyRelation';
-import HasOneRelation from './HasOneRelation';
-import IsContainedByRelation from './IsContainedByRelation';
+import BelongsToManyRelation from '../BelongsToManyRelation';
+import BelongsToOneRelation from '../BelongsToOneRelation';
+import ContainsRelation from '../ContainsRelation';
+import DocumentContainsManyRelation from '../DocumentContainsManyRelation';
+import HasManyRelation from '../HasManyRelation';
+import HasOneRelation from '../HasOneRelation';
+import IsContainedByRelation from '../IsContainedByRelation';
 import { SchemaContainerRelationDefinition, SchemaHasRelationDefinition, SchemaRelationDefinition } from './schema';
 import type { RelatedModelName } from './schema';
 

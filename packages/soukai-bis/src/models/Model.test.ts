@@ -19,7 +19,7 @@ import z from 'zod';
 import type Model from './Model';
 import type { ModelConstructorOptions } from './Model';
 import { bootModels } from './registry';
-import { belongsToOne } from './relations/fluent';
+import { belongsToOne } from './relations/utils/fluent';
 import { TimestampFields, defineSchema } from './schema';
 import type { ModelWithTimestamps, ModelWithUrl } from './types';
 

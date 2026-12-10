@@ -1,12 +1,13 @@
 import { getSchema } from 'soukai-bis/models/internals/model';
+import { defineContainerSchema } from 'soukai-bis/models/ldp/schema';
 import { bootModels } from 'soukai-bis/models/registry';
-import { hasMany } from 'soukai-bis/models/relations/fluent';
+import { belongsToMany, contains, hasMany } from 'soukai-bis/models/relations/utils/fluent';
 import { defineSchema } from 'soukai-bis/models/schema';
 import Post from 'soukai-bis/testing/stubs/Post';
 import type Show from 'soukai-bis/testing/stubs/Show';
 import User from 'soukai-bis/testing/stubs/User';
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vite-plus/test';
-import { string } from 'zod';
+import { array, string } from 'zod';
 
 import ComputedAttribute from './ComputedAttribute';
 import { clearCache, loaded } from './helpers';
@@ -144,5 +145,80 @@ describe('Computed Attributes', () => {
         // Assert
         expect(value).toBe(0);
         expect(compute).toHaveBeenCalledTimes(computeCalls);
+    });
+
+    it('preserves pending drafts on belongsToMany relations during updates', async () => {
+        // Arrange
+        const FriendCounterSchema = defineSchema({
+            rdfContext: 'http://xmlns.com/foaf/0.1/',
+            rdfClass: 'Person',
+            fields: {
+                name: string(),
+                friendUrls: array(string()).default([]),
+            },
+            relations: {
+                friends: belongsToMany('User', 'friendUrls'),
+            },
+            computed: {
+                friendsCount: (person) => loaded(person, 'friends').length,
+            },
+        });
+        class FriendCounter extends FriendCounterSchema {}
+
+        bootModels({ FriendCounter });
+
+        const bob = await User.create({ name: 'Bob' });
+        const alice = await FriendCounter.create({ name: 'Alice', friendUrls: [bob.requireUrl()] });
+        const freshAlice = await FriendCounter.findOrFail(alice.requireUrl());
+        const draft = freshAlice.relatedFriends.attach({ name: 'Charlie' });
+
+        // Act
+        await freshAlice.friendsCount.updateValue({ refresh: true });
+        await draft.save();
+
+        // Assert
+        expect(freshAlice.isRelationLoaded('friends')).toBe(false);
+        expect(freshAlice.friendUrls).toContain(draft.url);
+    });
+
+    it('keeps contains relation loaded instead of throwing when a draft is attached during update', async () => {
+        // Arrange
+        let attachDraft = false;
+        let draft: Post | undefined;
+        const PostsCounterContainerSchema = defineContainerSchema({
+            relations: {
+                posts: contains('Post'),
+            },
+            computed: {
+                postsCount: (container) => {
+                    const posts = loaded(container, 'posts');
+
+                    if (attachDraft) {
+                        draft = container.relatedPosts.attach({ title: 'Draft' });
+                        attachDraft = false;
+                    }
+
+                    return posts.length;
+                },
+            },
+        });
+        class PostsCounterContainer extends PostsCounterContainerSchema {}
+
+        bootModels({ PostsCounterContainer });
+
+        const container = await PostsCounterContainer.create({ url: 'https://example.com/posts/' });
+
+        await container.relatedPosts.create({ title: 'First' });
+
+        const freshContainer = await PostsCounterContainer.findOrFail(container.requireUrl());
+
+        attachDraft = true;
+
+        // Act
+        await expect(freshContainer.postsCount.updateValue({ refresh: true })).resolves.toBe(1);
+
+        // Assert
+        expect(freshContainer.isRelationLoaded('posts')).toBe(true);
+        expect(freshContainer.posts).toContain(draft);
     });
 });
