@@ -16,18 +16,18 @@ describe('ModelBuilder', () => {
         const doc = new SolidDocument('https://alice.example/doc', []);
 
         // @ts-expect-error url is required for fromRDF().find()
-        void (() => User.fromRDF(quads).find());
+        () => User.fromRDF(quads).find();
 
         // @ts-expect-error url is required for fromTurtle().find()
-        void (() => User.fromTurtle('').find());
+        () => User.fromTurtle('').find();
 
         // @ts-expect-error url is required for fromDocument().find()
-        void (() => User.fromDocument(doc).find());
+        () => User.fromDocument(doc).find();
 
         // JsonLD allows omitting url (defaults to @id)
-        void (() => User.fromJsonLD({ '@id': 'https://alice.example/profile#me' }).find());
-        void (() => User.fromJsonLD({ '@id': 'https://alice.example/profile#me' }).find({ includeSoftDeleted: true }));
-        void (() => User.fromJsonLD({}).find('https://alice.example/profile#me'));
+        () => User.fromJsonLD({ '@id': 'https://alice.example/profile#me' }).find();
+        () => User.fromJsonLD({ '@id': 'https://alice.example/profile#me' }).find({ includeSoftDeleted: true });
+        () => User.fromJsonLD({}).find('https://alice.example/profile#me');
     });
 
     it('finds and lists existing models from all RDF formats', async () => {

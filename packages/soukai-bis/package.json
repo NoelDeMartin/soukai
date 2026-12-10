@@ -46,6 +46,7 @@
         "oxc-minify": "^0.152.0",
         "publint": "catalog:",
         "vite-plus": "catalog:",
+        "vitest": "catalog:",
         "zod": "^4.3.4"
     },
     "peerDependencies": {

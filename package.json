@@ -23,7 +23,8 @@
         "typescript": "~6.0.2",
         "vite": "catalog:",
         "vite-plus": "catalog:",
-        "vitepress": "^1.6.3"
+        "vitepress": "^1.6.3",
+        "vitest": "catalog:"
     },
     "packageManager": "pnpm@12.8.1"
 }
