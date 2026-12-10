@@ -1,19 +1,20 @@
-import { ListenersManager, arrayEquals, arrayFrom, facade, fail, invade, once } from '@noeldemartin/utils';
+import { ListenersManager, arrayEquals, arrayFrom, facade, fail, invade, once, urlRoute } from '@noeldemartin/utils';
 import type { ListenerPayload, Listeners } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import {
-    assertExternalSourceModelsBooted,
-    getExternalSourceUrl,
-    isInExternalSource,
-} from 'soukai-bis/jobs/sync/external-sources';
-import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
+    assertSyncSourceModelsBooted,
+    deleteSyncSourceData,
+    getSyncSourceUrl,
+    isInSyncSource,
+} from 'soukai-bis/jobs/sync/sources';
+import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type { SyncApplicationModel } from 'soukai-bis/jobs/sync/SyncJob';
+import { isSameOrDescendantUrl } from 'soukai-bis/lib/internals/urls';
 import { trackLocalChanges, stopTrackingLocalChanges } from 'soukai-bis/models/local-changes';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
 import { getDiscoveryUrls } from './concerns/container-urls';
 import type { ModelContainerUrls } from './concerns/container-urls';
-import { discardExternalSource } from './concerns/external-sources';
 import SyncSession from './SyncSession';
 import type { SyncListener, SyncSessionConfig } from './SyncSession';
 
@@ -29,8 +30,8 @@ export interface SyncStorageProvider {
     setSetupState(setupState: SyncSetupState | null): unknown;
     getContainerUrls(): Record<string, ModelContainerUrls> | Promise<Record<string, ModelContainerUrls>>;
     setContainerUrls(containerUrls: Record<string, ModelContainerUrls>): unknown;
-    getExternalSources(): ExternalSource[] | Promise<ExternalSource[]>;
-    setExternalSources(externalSources: ExternalSource[]): unknown;
+    getSources(): SyncSource[] | Promise<SyncSource[]>;
+    setSources(sources: SyncSource[]): unknown;
 }
 
 export interface SyncBootConfig {
@@ -47,7 +48,7 @@ export class SyncService {
     private _fixMalformedAttributes = false;
     private _setupState: SyncSetupState | null = null;
     private _containerUrls: Record<string, ModelContainerUrls> = {};
-    private _externalSources: ExternalSource[] = [];
+    private _sources: SyncSource[] = [];
     private _localContainerUrls = new Map<ModelConstructor, string>();
 
     public get session(): SyncSession | null {
@@ -86,8 +87,8 @@ export class SyncService {
         return { ...this._containerUrls };
     }
 
-    public get externalSources(): ExternalSource[] {
-        return this._externalSources.slice(0);
+    public get sources(): SyncSource[] {
+        return this._sources.slice(0);
     }
 
     public async boot(config: SyncBootConfig): Promise<void> {
@@ -97,16 +98,16 @@ export class SyncService {
 
         const setupState = await config.storageProvider.getSetupState();
         const containerUrls = await config.storageProvider.getContainerUrls();
-        const externalSources = await config.storageProvider.getExternalSources();
+        const sources = await config.storageProvider.getSources();
 
-        externalSources.forEach((source) => assertExternalSourceModelsBooted(source));
+        sources.forEach((source) => assertSyncSourceModelsBooted(source));
 
         this._storageProvider = config.storageProvider;
         this._models = [...(config.models ?? [])];
         this._fixMalformedAttributes = config.fixMalformedAttributes ?? false;
         this._setupState = setupState;
         this._containerUrls = { ...containerUrls };
-        this._externalSources = [...externalSources];
+        this._sources = [...sources];
 
         for (const { model } of this._models) {
             if (!this._localContainerUrls.has(model)) {
@@ -137,30 +138,30 @@ export class SyncService {
         arrayFrom(models).forEach((model) => trackLocalChanges(model));
     }
 
-    public async addExternalSource(source: ExternalSource): Promise<void> {
+    public async addSource(source: SyncSource): Promise<void> {
         this.assertBooted();
 
-        if (this.hasExternalSource(source)) {
+        if (this.hasSource(source)) {
             return;
         }
 
-        assertExternalSourceModelsBooted(source);
+        assertSyncSourceModelsBooted(source);
 
-        await this.updateExternalSources([...this._externalSources, source]);
+        await this.updateSources([...this._sources, source]);
     }
 
-    public hasExternalSource(source: ExternalSource): boolean {
-        const sourceUrl = getExternalSourceUrl(source);
+    public hasSource(source: SyncSource): boolean {
+        const sourceUrl = getSyncSourceUrl(source);
 
-        return this._externalSources.some((externalSource) => getExternalSourceUrl(externalSource) === sourceUrl);
+        return this._sources.some((syncSource) => getSyncSourceUrl(syncSource) === sourceUrl);
     }
 
-    public isInExternalSource(url: string): boolean {
-        return this._externalSources.some((source) => isInExternalSource(source, url));
+    public isInSource(url: string): boolean {
+        return this._sources.some((source) => isInSyncSource(source, url));
     }
 
-    public async removeExternalSource(source: ExternalSource): Promise<void> {
-        if (!this.hasExternalSource(source)) {
+    public async removeSource(source: SyncSource): Promise<void> {
+        if (!this.hasSource(source)) {
             return;
         }
 
@@ -169,12 +170,12 @@ export class SyncService {
         const session = this._session;
 
         if (session) {
-            await invade(session, ['lock']).lock(() => discardExternalSource(this, source));
+            await invade(session, ['lock']).lock(() => this.discardSource(source));
 
             return;
         }
 
-        await discardExternalSource(this, source);
+        await this.discardSource(source);
     }
 
     public async connect(config: SyncSessionConfig): Promise<SyncSession> {
@@ -242,7 +243,7 @@ export class SyncService {
 
         this._setupState = null;
         this._containerUrls = {};
-        this._externalSources = [];
+        this._sources = [];
 
         for (const [model, localContainerUrl] of this._localContainerUrls) {
             model.defaultContainerUrl = localContainerUrl;
@@ -252,8 +253,8 @@ export class SyncService {
 
         await this.storageProvider.setSetupState(null);
         await this.storageProvider.setContainerUrls({});
-        await this.storageProvider.setExternalSources([]);
-        await this.emit('onUpdated', { setupState: null, containerUrls: {}, externalSources: [] });
+        await this.storageProvider.setSources([]);
+        await this.emit('onUpdated', { setupState: null, containerUrls: {}, sources: [] });
 
         for (const { model } of this.getRegisteredModels()) {
             if (!previousContainerUrls[model.modelName]) {
@@ -296,11 +297,37 @@ export class SyncService {
         await this.emit('onUpdated', { containerUrls: this._containerUrls });
     }
 
-    protected async updateExternalSources(externalSources: ExternalSource[]): Promise<void> {
-        this._externalSources = externalSources;
+    protected async updateSources(sources: SyncSource[]): Promise<void> {
+        this._sources = sources;
 
-        await this.storageProvider.setExternalSources(this.externalSources);
-        await this.emit('onUpdated', { externalSources: this.externalSources });
+        await this.storageProvider.setSources(this.sources);
+        await this.emit('onUpdated', { sources: this.sources });
+    }
+
+    private async discardSource(source: SyncSource): Promise<void> {
+        const sourceUrl = getSyncSourceUrl(source);
+
+        await this.updateSources(this._sources.filter((syncSource) => getSyncSourceUrl(syncSource) !== sourceUrl));
+
+        if (this.overlapsSyncedData(source)) {
+            return;
+        }
+
+        await deleteSyncSourceData(source);
+        await this.session?.refreshLocalChanges();
+    }
+
+    private overlapsSyncedData(source: SyncSource): boolean {
+        const sourceUrl = getSyncSourceUrl(source);
+        const discoveryUrls = Object.values(this._containerUrls).flatMap(getDiscoveryUrls);
+        const syncedUrls = [
+            ...this._sources.map((syncSource) => getSyncSourceUrl(syncSource)),
+            ...discoveryUrls.map((url) => urlRoute(url)),
+        ];
+
+        return syncedUrls.some(
+            (syncedUrl) => isSameOrDescendantUrl(syncedUrl, sourceUrl) || isSameOrDescendantUrl(sourceUrl, syncedUrl),
+        );
     }
 
     private assertBooted(): void {

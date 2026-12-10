@@ -2,9 +2,9 @@ import { invade } from '@noeldemartin/utils';
 import type { LocalChangeset } from 'soukai-bis/engines/LocalEngine';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import { FAILURE_EVENTS, warnSyncFailure } from 'soukai-bis/jobs/sync/concerns/failures';
-import type { SyncFailureScope, SyncFailureType } from 'soukai-bis/jobs/sync/concerns/failures';
+import type { SyncFailureType } from 'soukai-bis/jobs/sync/concerns/failures';
 import SyncJob from 'soukai-bis/jobs/sync/SyncJob';
-import type { SyncJobConfig } from 'soukai-bis/jobs/sync/SyncJob';
+import type { DocumentFailedEvent, FileFailedEvent, SyncJobConfig } from 'soukai-bis/jobs/sync/SyncJob';
 import { dispatch } from 'soukai-bis/jobs/utils';
 import Person from 'soukai-bis/models/identity/Person';
 import type TypeIndex from 'soukai-bis/models/interop/TypeIndex';
@@ -52,9 +52,10 @@ function getJobConfig(session: SyncSession, typeIndexes: SyncTypeIndexes): SyncJ
 
     return {
         ...typeIndexes,
-        externalSources: service.externalSources,
+        sources: service.sources,
         fixMalformedAttributes: service.fixMalformedAttributes,
         maxErrors: config.maxErrors,
+        maxExternalErrors: config.maxExternalErrors,
         userProfile: profileManager.getProfile(),
         createPublicTypeIndex: profileManager.createPublicTypeIndex?.bind(profileManager),
         createPrivateTypeIndex: profileManager.createPrivateTypeIndex?.bind(profileManager),
@@ -83,23 +84,13 @@ async function runJob(
         },
         onDocumentFailed: async (event) => {
             await addFailure(session, 'failedDocuments', event.url, event.error);
-            warnUnhandledFailure(session, 'document', 'own', event);
+            warnUnhandledFailure(session, 'document', event);
             await invaded(session).emit('onDocumentFailed', event);
         },
         onFileFailed: async (event) => {
             await addFailure(session, 'failedFiles', event.url, event.error);
-            warnUnhandledFailure(session, 'file', 'own', event);
+            warnUnhandledFailure(session, 'file', event);
             await invaded(session).emit('onFileFailed', event);
-        },
-        onExternalDocumentFailed: async (event) => {
-            await addFailure(session, 'failedExternalDocuments', event.url, event.error);
-            warnUnhandledFailure(session, 'document', 'external', event);
-            await invaded(session).emit('onExternalDocumentFailed', event);
-        },
-        onExternalFileFailed: async (event) => {
-            await addFailure(session, 'failedExternalFiles', event.url, event.error);
-            warnUnhandledFailure(session, 'file', 'external', event);
-            await invaded(session).emit('onExternalFileFailed', event);
         },
         onProfileUpdated: (profile) => invaded(session).profileManager.onProfileUpdated?.(profile),
         onFilePushed: (event) => {
@@ -155,17 +146,16 @@ async function addFailure(
 function warnUnhandledFailure(
     session: SyncSession,
     type: SyncFailureType,
-    scope: SyncFailureScope,
-    { url, error }: { url: string; error: unknown },
+    { url, error, isExternal }: DocumentFailedEvent | FileFailedEvent,
 ): void {
-    const event = FAILURE_EVENTS[type][scope];
+    const event = FAILURE_EVENTS[type];
     const { config, listeners } = invaded(session);
 
     if (typeof config[event] === 'function' || listeners?.hasListeners(event)) {
         return;
     }
 
-    warnSyncFailure(type, scope, url, error);
+    warnSyncFailure(type, url, error, isExternal);
 }
 
 async function clearFailures(session: SyncSession): Promise<void> {

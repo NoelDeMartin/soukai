@@ -103,7 +103,7 @@ Each model accepts the following options:
     - `mode`: Use `'container'` (the default) to register the container where the models are stored, or `'instance'` to register each model individually.
 - `files`: Files aren't synchronized by default, so you can use this option to sync files in the model's containers (`FilesSyncStrategies.Container`) or linked in some of its fields (`FilesSyncStrategies.Document`). Only their metadata is stored locally, unless you use the `availableOffline` option.
 
-The `storageProvider` is where the service persists its state between sessions, such as whether the user has completed the [setup](#connecting-setup) and which containers are used by each model. You can use the built-in `LocalStorageSyncStorageProvider` to keep data in `localStorage`, or write your own by implementing the `SyncStorageProvider` interface.
+The `storageProvider` is where the service persists its state between sessions, such as whether the user has completed the [setup](#connecting-setup), which containers are used by each model, and any [sources](#sources) you've added. You can use the built-in `LocalStorageSyncStorageProvider` to keep data in `localStorage`, or write your own by implementing the `SyncStorageProvider` interface.
 
 ### Connecting & Setup
 
@@ -141,6 +141,23 @@ This will pull changes from the POD into the local engine, push local changes to
 
 Once the setup is completed, local changes will also be synchronized automatically in the background. You can disable this with the `autoPush` option when connecting, or calling `session.setAutoPush(false)`.
 
+#### Sources
+
+By default, the data to synchronize is found using the user's type indexes. But you can also add other sources, such as a container that isn't registered or that someone else shared with the user:
+
+```ts
+await Sync.addSource({
+    containerUrl: 'https://bob.example.com/movies/',
+    models: [Movie],
+});
+```
+
+You can also use `instanceUrl` instead of `containerUrl` to synchronize a single document.
+
+Sources are persisted between sessions, and their changes are synchronized in both directions. However, they aren't added to the type indexes, so other devices and applications won't find them. Any data outside the user's storage is considered external, and you can handle its [errors](#errors) separately.
+
+To stop synchronizing a source, call `Sync.removeSource()`. This will also delete its local data, including any changes that haven't been pushed yet, unless it overlaps with something that is still being synchronized.
+
 ### Disconnecting
 
 When the user logs out, remember to disconnect:
@@ -153,7 +170,7 @@ This will cancel any synchronization in progress, and the `reset` option will re
 
 ### State & updates
 
-You can use the `Sync` service to check the state that's persisted between sessions, such as `setupState` and `containerUrls`, as well as the active `session` (which will be `null` when disconnected).
+You can use the `Sync` service to check the state that's persisted between sessions, such as `setupState`, `containerUrls`, and `sources`, as well as the active `session` (which will be `null` when disconnected).
 
 Sessions have their own state, which you can use to show the synchronization status in your application:
 
@@ -162,8 +179,7 @@ Sessions have their own state, which you can use to show the synchronization sta
 - `syncing`: Whether a synchronization is in progress.
 - `localChangesCount`: The number of local changes that haven't been pushed yet.
 - `error`: The error of the last synchronization, if it failed.
-- `failedDocuments` and `failedFiles`: The user's documents and files that couldn't be synchronized in the last synchronization, indexed by url (see [Errors](#errors)).
-- `failedExternalDocuments` and `failedExternalFiles`: The same, for documents and files in external sources (see [Errors](#errors)).
+- `failedDocuments` and `failedFiles`: The documents and files that couldn't be synchronized in the last synchronization, indexed by url (see [Errors](#errors)).
 
 In order to be notified when any of these change, you can pass listeners when connecting:
 
@@ -212,15 +228,31 @@ await Sync.connect({
 });
 ```
 
-Errors in external sources don't count towards this limit, so a broken POD from a third party can't abort the synchronization of the user's own data. They are also tracked separately: instead of `failedDocuments` and `failedFiles`, they are stored in the `failedExternalDocuments` and `failedExternalFiles` properties of the session (which are updated and cleared the same way). And instead of `onDocumentFailed` and `onFileFailed`, they are reported with the `onExternalDocumentFailed` and `onExternalFileFailed` listeners, which also receive the external source:
+Only errors in the user's storage count towards this limit, so a broken POD from a third party can't abort the synchronization of the user's own data. But if your application relies on [external data](#sources), you can set a separate limit with the `maxExternalErrors` option (by default, there isn't any):
 
 ```ts
 await Sync.connect({
     user: userProfile,
-    onExternalDocumentFailed: ({ source, url, error }) =>
-        console.warn(`External document ${url} failed to sync`, source, error),
-    onExternalFileFailed: ({ source, url, error }) =>
-        console.warn(`External file ${url} failed to sync`, source, error),
+    maxExternalErrors: 20,
+});
+```
+
+Keep in mind that reaching either limit aborts the entire synchronization, so local changes may not be pushed.
+
+Failures in external data are reported like any other, but you can tell them apart with the `isExternal` property of the `onDocumentFailed` and `onFileFailed` events:
+
+```ts
+await Sync.connect({
+    user: userProfile,
+    onDocumentFailed: ({ url, error, isExternal }) => {
+        if (isExternal) {
+            console.warn(`External document ${url} failed to sync`, error);
+
+            return;
+        }
+
+        console.error(`Document ${url} failed to sync`, error);
+    },
 });
 ```
 

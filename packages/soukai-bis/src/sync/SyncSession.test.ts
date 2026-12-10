@@ -1,7 +1,7 @@
 import { after } from '@noeldemartin/utils';
 import type { ListenersManager } from '@noeldemartin/utils';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
-import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
+import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type SyncJob from 'soukai-bis/jobs/sync/SyncJob';
 import type {
     ResourceConflict,
@@ -71,13 +71,14 @@ describe('SyncSession', () => {
 
         fakeSyncJob({ onRun: (job) => (config = (job as unknown as { config: SyncJobConfig }).config) });
 
-        await connect({ maxErrors: 20 });
+        await connect({ maxErrors: 20, maxExternalErrors: 30 });
 
         // Act
         await session.synchronize();
 
         // Assert
         expect(config.maxErrors).toBe(20);
+        expect(config.maxExternalErrors).toBe(30);
     });
 
     it('notifies profile managers when profiles are updated', async () => {
@@ -148,49 +149,46 @@ describe('SyncSession', () => {
 
     it('tracks failed documents and files', async () => {
         // Arrange
-        const source: ExternalSource = { containerUrl: 'https://bob.example/posts/', models: [Post] };
         const documentUrl = 'https://alice.example/posts/1';
-        const firstDocumentEvent = { url: documentUrl, error: new Error('First document error') };
-        const secondDocumentEvent = { url: documentUrl, error: new Error('Second document error') };
-        const fileEvent = { url: 'https://alice.example/posts/image.png', error: new Error('File error') };
-        const externalDocumentEvent = { source, url: 'https://bob.example/posts/1', error: new Error() };
-        const externalFileEvent = { source, url: 'https://bob.example/posts/image.png', error: new Error() };
+        const firstDocumentEvent = { url: documentUrl, error: new Error('First document error'), isExternal: false };
+        const secondDocumentEvent = { url: documentUrl, error: new Error('Second document error'), isExternal: false };
+        const fileEvent = {
+            url: 'https://alice.example/posts/image.png',
+            error: new Error('File error'),
+            isExternal: false,
+        };
+        const externalDocumentEvent = { url: 'https://bob.example/posts/1', error: new Error(), isExternal: true };
+        const externalFileEvent = { url: 'https://bob.example/posts/image.png', error: new Error(), isExternal: true };
         const onDocumentFailed = vi.fn();
         const onFileFailed = vi.fn();
-        const onExternalDocumentFailed = vi.fn();
-        const onExternalFileFailed = vi.fn();
 
         fakeSyncJob({
-            failedDocuments: [firstDocumentEvent, secondDocumentEvent],
-            failedFiles: [fileEvent],
-            failedExternalDocuments: [externalDocumentEvent],
-            failedExternalFiles: [externalFileEvent],
+            failedDocuments: [firstDocumentEvent, secondDocumentEvent, externalDocumentEvent],
+            failedFiles: [fileEvent, externalFileEvent],
         });
 
-        await connect({ onDocumentFailed, onFileFailed, onExternalDocumentFailed, onExternalFileFailed });
+        await connect({ onDocumentFailed, onFileFailed });
 
         // Act
         await session.synchronize();
 
         // Assert
-        expect(onDocumentFailed).toHaveBeenCalledTimes(2);
+        expect(onDocumentFailed).toHaveBeenCalledTimes(3);
         expect(onDocumentFailed).toHaveBeenCalledWith(firstDocumentEvent);
         expect(onDocumentFailed).toHaveBeenCalledWith(secondDocumentEvent);
+        expect(onDocumentFailed).toHaveBeenCalledWith(externalDocumentEvent);
         expect(onFileFailed).toHaveBeenCalledWith(fileEvent);
-        expect(onExternalDocumentFailed).toHaveBeenCalledWith(externalDocumentEvent);
-        expect(onExternalFileFailed).toHaveBeenCalledWith(externalFileEvent);
+        expect(onFileFailed).toHaveBeenCalledWith(externalFileEvent);
         expect(properties.failedDocuments).toEqual({
             [documentUrl]: [firstDocumentEvent.error, secondDocumentEvent.error],
-        });
-        expect(properties.failedFiles).toEqual({ [fileEvent.url]: [fileEvent.error] });
-        expect(properties.failedExternalDocuments).toEqual({
             [externalDocumentEvent.url]: [externalDocumentEvent.error],
         });
-        expect(properties.failedExternalFiles).toEqual({ [externalFileEvent.url]: [externalFileEvent.error] });
+        expect(properties.failedFiles).toEqual({
+            [fileEvent.url]: [fileEvent.error],
+            [externalFileEvent.url]: [externalFileEvent.error],
+        });
         expect(session.failedDocuments).toBe(properties.failedDocuments);
         expect(session.failedFiles).toBe(properties.failedFiles);
-        expect(session.failedExternalDocuments).toBe(properties.failedExternalDocuments);
-        expect(session.failedExternalFiles).toBe(properties.failedExternalFiles);
     });
 
     it('clears failed documents and files when syncing again', async () => {
@@ -213,8 +211,6 @@ describe('SyncSession', () => {
         // Arrange
         let runs = 0;
 
-        const source: ExternalSource = { containerUrl: 'https://bob.example/posts/', models: [Post] };
-
         fakeSyncJob({
             onRun: async (job) => {
                 const listeners = (job as unknown as { _listeners: ListenersManager<SyncJobListener> })._listeners;
@@ -226,17 +222,15 @@ describe('SyncSession', () => {
                 }
 
                 await Post.create({ title: 'During sync' });
-                await listeners.emit('onDocumentFailed', { url: 'https://alice.example/posts/1', error: new Error() });
-                await listeners.emit('onFileFailed', { url: 'https://alice.example/posts/1.png', error: new Error() });
-                await listeners.emit('onExternalDocumentFailed', {
-                    source,
-                    url: 'https://bob.example/posts/1',
+                await listeners.emit('onDocumentFailed', {
+                    url: 'https://alice.example/posts/1',
                     error: new Error(),
+                    isExternal: false,
                 });
-                await listeners.emit('onExternalFileFailed', {
-                    source,
-                    url: 'https://bob.example/posts/1.png',
+                await listeners.emit('onFileFailed', {
+                    url: 'https://alice.example/posts/1.png',
                     error: new Error(),
+                    isExternal: false,
                 });
             },
         });
@@ -265,8 +259,6 @@ describe('SyncSession', () => {
         expect(properties).toMatchObject(emptySyncFailures());
         expect(session.failedDocuments).toEqual({});
         expect(session.failedFiles).toEqual({});
-        expect(session.failedExternalDocuments).toEqual({});
-        expect(session.failedExternalFiles).toEqual({});
     });
 
     it('completes the setup once the first sync succeeds', async () => {
@@ -368,7 +360,7 @@ describe('SyncSession', () => {
             online: true,
             models: [{ model: Post, registration: true }] as SyncApplicationModel[],
             containerUrls: { Post: postContainerUrls() } as Record<string, ModelContainerUrls>,
-            externalSources: [] as ExternalSource[],
+            sources: [] as SyncSource[],
         };
 
         await connect(config);
@@ -377,15 +369,15 @@ describe('SyncSession', () => {
         config.online = false;
         config.models.push({ model: PostsCollection, registration: true });
         config.containerUrls.PostsCollection = postContainerUrls();
-        config.externalSources.push(source);
+        config.sources.push(source);
 
         // Assert
         expect(session.online).toBe(true);
         expect(session.requireRemoteContainerUrl(Post)).toEqual('https://alice.example/posts/');
         expect(() => session.requireRemoteContainerUrl(PostsCollection)).toThrow(/Failed resolving/);
         expect(Sync.containerUrls).toEqual({ Post: postContainerUrls() });
-        expect(Sync.externalSources).toEqual([]);
-        expect(Sync.hasExternalSource(source)).toBe(false);
+        expect(Sync.sources).toEqual([]);
+        expect(Sync.hasSource(source)).toBe(false);
     });
 
     it('reads the latest user profile', async () => {
@@ -502,7 +494,7 @@ describe('SyncSession', () => {
         const storageProvider = new FakeSyncStorageProvider({
             setupState: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
-            externalSources: [source],
+            sources: [source],
         });
 
         const onContainersUpdated = vi.fn();
@@ -523,10 +515,10 @@ describe('SyncSession', () => {
         expect(Post.defaultContainerUrl).toEqual(localContainerUrl);
         expect(Sync.setupState).toBeNull();
         expect(Sync.containerUrls).toEqual({});
-        expect(Sync.externalSources).toEqual([]);
+        expect(Sync.sources).toEqual([]);
         expect(storageProvider.setupState).toBeNull();
         expect(storageProvider.containerUrls).toEqual({});
-        expect(storageProvider.externalSources).toEqual([]);
+        expect(storageProvider.sources).toEqual([]);
     });
 
     it('does not reset state from stale sessions', async () => {
@@ -838,14 +830,10 @@ describe('SyncSession', () => {
     });
 
     function fakeAllSyncFailures(options: Parameters<typeof fakeSyncJob>[0] = {}): void {
-        const source: ExternalSource = { containerUrl: 'https://bob.example/posts/', models: [Post] };
-
         fakeSyncJob({
             ...options,
-            failedDocuments: [{ url: 'https://alice.example/posts/1', error: new Error() }],
-            failedFiles: [{ url: 'https://alice.example/posts/image.png', error: new Error() }],
-            failedExternalDocuments: [{ source, url: 'https://bob.example/posts/1', error: new Error() }],
-            failedExternalFiles: [{ source, url: 'https://bob.example/posts/image.png', error: new Error() }],
+            failedDocuments: [{ url: 'https://alice.example/posts/1', error: new Error(), isExternal: false }],
+            failedFiles: [{ url: 'https://alice.example/posts/image.png', error: new Error(), isExternal: false }],
         });
     }
 });

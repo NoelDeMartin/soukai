@@ -5,61 +5,60 @@ import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import type { ModelConstructor } from 'soukai-bis/models';
 import { getBootedModels } from 'soukai-bis/models/registry';
 
-type ExternalSourceLocation =
+type SyncSourceLocation =
     | { containerUrl: string; instanceUrl?: undefined }
     | { instanceUrl: string; containerUrl?: undefined };
 
-export type ExternalSource = ExternalSourceLocation & { models: ModelConstructor[] };
-export type SerializedExternalSource = ExternalSourceLocation & { modelNames: string[] };
+export type SyncSource = SyncSourceLocation & { models: ModelConstructor[] };
+export type SerializedSyncSource = SyncSourceLocation & { modelNames: string[] };
 
-export function getExternalSourceUrl(source: ExternalSource): string {
+export function getSyncSourceUrl(source: SyncSource): string {
     return source.containerUrl !== undefined ? source.containerUrl : urlRoute(source.instanceUrl);
 }
 
-export function isInExternalSource(source: ExternalSource, url: string): boolean {
+export function isInSyncSource(source: SyncSource, url: string): boolean {
     return source.containerUrl !== undefined
         ? url.startsWith(source.containerUrl)
         : urlRoute(url) === urlRoute(source.instanceUrl);
 }
 
-export function serializeExternalSource({ models, ...location }: ExternalSource): SerializedExternalSource {
+export function serializeSyncSource({ models, ...location }: SyncSource): SerializedSyncSource {
     return { ...location, modelNames: models.map((model) => model.modelName) };
 }
 
-export function restoreExternalSource({ modelNames, ...location }: SerializedExternalSource): ExternalSource {
+export function restoreSyncSource({ modelNames, ...location }: SerializedSyncSource): SyncSource {
     const bootedModels = getBootedModels();
     const models = arrayFilter(modelNames.map((modelName) => bootedModels.get(modelName)));
-    const externalSource: ExternalSource = { ...location, models };
+    const syncSource: SyncSource = { ...location, models };
 
     if (models.length !== modelNames.length) {
         throw new SoukaiError(
-            `Can't restore external source ${getExternalSourceUrl(externalSource)}, some of its models aren't ` +
+            `Can't restore source ${getSyncSourceUrl(syncSource)}, some of its models aren't ` +
                 `booted (${modelNames.join(', ')})`,
         );
     }
 
-    return externalSource;
+    return syncSource;
 }
 
-export function assertExternalSourceModelsBooted(source: ExternalSource): void {
+export function assertSyncSourceModelsBooted(source: SyncSource): void {
     const bootedModels = getBootedModels();
 
     for (const model of source.models) {
         if (bootedModels.get(model.modelName) !== model) {
             throw new SoukaiError(
-                `Can't add external source ${getExternalSourceUrl(source)}, ` +
-                    `the '${model.modelName}' model class isn't booted`,
+                `Can't add source ${getSyncSourceUrl(source)}, the '${model.modelName}' model class isn't booted`,
             );
         }
     }
 }
 
-export async function deleteExternalSourceData(source: ExternalSource): Promise<void> {
+export async function deleteSyncSourceData(source: SyncSource): Promise<void> {
     if (source.containerUrl !== undefined) {
         await requireLocalEngine().dropContainers(new RegExp(`^${escapeRegexText(source.containerUrl)}`));
 
         return;
     }
 
-    await silenced(requireLocalEngine().deleteDocument(getExternalSourceUrl(source)), { ignore: DocumentNotFound });
+    await silenced(requireLocalEngine().deleteDocument(getSyncSourceUrl(source)), { ignore: DocumentNotFound });
 }

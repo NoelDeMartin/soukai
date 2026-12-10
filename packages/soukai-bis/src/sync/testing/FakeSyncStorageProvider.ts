@@ -1,22 +1,22 @@
-import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
+import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type { SyncSetupState, SyncStorageProvider } from 'soukai-bis/sync/Sync';
 import type { ModelContainerUrls } from 'soukai-bis/sync/SyncSession';
 
 export default class FakeSyncStorageProvider implements SyncStorageProvider {
     public setupState: SyncSetupState | null;
     public containerUrls: Record<string, ModelContainerUrls>;
-    public externalSources: ExternalSource[];
+    public sources: SyncSource[];
 
     constructor(
         options: {
             setupState?: SyncSetupState | null;
             containerUrls?: Record<string, ModelContainerUrls>;
-            externalSources?: ExternalSource[];
+            sources?: SyncSource[];
         } = {},
     ) {
         this.setupState = options.setupState ?? null;
         this.containerUrls = options.containerUrls ?? {};
-        this.externalSources = options.externalSources ?? [];
+        this.sources = options.sources ?? [];
     }
 
     public getSetupState(): SyncSetupState | null {
@@ -35,11 +35,11 @@ export default class FakeSyncStorageProvider implements SyncStorageProvider {
         this.containerUrls = containerUrls;
     }
 
-    public getExternalSources(): ExternalSource[] {
-        return this.externalSources;
+    public getSources(): SyncSource[] {
+        return this.sources;
     }
 
-    public setExternalSources(externalSources: ExternalSource[]): void {
-        this.externalSources = externalSources;
+    public setSources(sources: SyncSource[]): void {
+        this.sources = sources;
     }
 }

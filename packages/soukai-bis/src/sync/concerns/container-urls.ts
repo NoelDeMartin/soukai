@@ -110,7 +110,7 @@ function findUnlistedContainerUrls(session: SyncSession, model: Model): ModelCon
 
     if (
         !containerUrl ||
-        invaded(session).service.isInExternalSource(model.requireUrl()) ||
+        invaded(session).service.isInSource(model.requireUrl()) ||
         containerUrls.instances.includes(model.requireUrl()) ||
         !invaded(session)
             .getRegisteredModels()

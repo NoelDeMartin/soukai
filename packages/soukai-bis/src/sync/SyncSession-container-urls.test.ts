@@ -38,8 +38,8 @@ describe('SyncSession container urls', () => {
                 setSetupState: () => null,
                 getContainerUrls: async () => containerUrls,
                 setContainerUrls: () => null,
-                getExternalSources: async () => [],
-                setExternalSources: () => null,
+                getSources: async () => [],
+                setSources: () => null,
             },
         });
 

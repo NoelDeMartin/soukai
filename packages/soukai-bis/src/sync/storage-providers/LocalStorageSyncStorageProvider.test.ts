@@ -19,7 +19,7 @@ describe('LocalStorageSyncStorageProvider', () => {
         // Assert
         expect(provider.getSetupState()).toBeNull();
         expect(provider.getContainerUrls()).toEqual({});
-        expect(provider.getExternalSources()).toEqual([]);
+        expect(provider.getSources()).toEqual([]);
     });
 
     it('persists state', () => {
@@ -32,21 +32,19 @@ describe('LocalStorageSyncStorageProvider', () => {
         // Act
         provider.setSetupState('migrated');
         provider.setContainerUrls(containerUrls);
-        provider.setExternalSources([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
+        provider.setSources([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
 
         // Assert
         const restoredProvider = new LocalStorageSyncStorageProvider();
 
         expect([...storage.items.keys()].sort()).toEqual([
             'soukai-sync:containerUrls',
-            'soukai-sync:externalSources',
             'soukai-sync:setupState',
+            'soukai-sync:sources',
         ]);
         expect(restoredProvider.getSetupState()).toBe('migrated');
         expect(restoredProvider.getContainerUrls()).toEqual(containerUrls);
-        expect(restoredProvider.getExternalSources()).toEqual([
-            { containerUrl: 'https://bob.example/posts/', models: [Post] },
-        ]);
+        expect(restoredProvider.getSources()).toEqual([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
     });
 
     it('uses custom namespaces', () => {
@@ -83,31 +81,31 @@ describe('LocalStorageSyncStorageProvider', () => {
         expect(provider.getContainerUrls()).toEqual({});
     });
 
-    it('ignores external sources with unexpected shapes', () => {
+    it('ignores sources with unexpected shapes', () => {
         // Arrange
         vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         const provider = new LocalStorageSyncStorageProvider();
 
         // Act
-        Storage.set('soukai-sync:externalSources', {});
+        Storage.set('soukai-sync:sources', {});
 
-        const objectSources = provider.getExternalSources();
+        const objectSources = provider.getSources();
 
-        Storage.set('soukai-sync:externalSources', [null]);
+        Storage.set('soukai-sync:sources', [null]);
 
-        const nullSources = provider.getExternalSources();
+        const nullSources = provider.getSources();
 
         // Assert
         expect(objectSources).toEqual([]);
         expect(nullSources).toEqual([]);
     });
 
-    it('ignores external sources with models that are not booted', () => {
+    it('ignores sources with models that are not booted', () => {
         // Arrange
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-        Storage.set('soukai-sync:externalSources', [
+        Storage.set('soukai-sync:sources', [
             { containerUrl: 'https://bob.example/posts/', modelNames: ['Post'] },
             { containerUrl: 'https://bob.example/other/', modelNames: ['Unknown'] },
         ]);
@@ -115,10 +113,10 @@ describe('LocalStorageSyncStorageProvider', () => {
         const provider = new LocalStorageSyncStorageProvider();
 
         // Act
-        const externalSources = provider.getExternalSources();
+        const sources = provider.getSources();
 
         // Assert
-        expect(externalSources).toEqual([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
+        expect(sources).toEqual([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
         expect(warn).toHaveBeenCalledOnce();
     });
 
@@ -127,13 +125,13 @@ describe('LocalStorageSyncStorageProvider', () => {
         const provider = new LocalStorageSyncStorageProvider();
 
         provider.setSetupState('completed');
-        provider.setExternalSources([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
+        provider.setSources([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
 
         // Act
         await Sync.boot({ storageProvider: provider, models: [{ model: Post, registration: true }] });
 
         // Assert
         expect(Sync.setupCompleted).toBe(true);
-        expect(Sync.externalSources).toEqual([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
+        expect(Sync.sources).toEqual([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
     });
 });

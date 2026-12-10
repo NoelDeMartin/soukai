@@ -1,6 +1,10 @@
 import { fail } from '@noeldemartin/utils';
 import { SoukaiError } from 'soukai-bis/errors';
 
+export function isSameOrDescendantUrl(url: string, ancestorUrl: string): boolean {
+    return url === ancestorUrl || (ancestorUrl.endsWith('/') && url.startsWith(ancestorUrl));
+}
+
 export function safeContainerUrl(url: string): string | null {
     if (/^\w+:\/\/$/.test(url)) {
         return null;

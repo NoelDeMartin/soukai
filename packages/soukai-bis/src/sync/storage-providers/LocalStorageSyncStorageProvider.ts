@@ -1,11 +1,11 @@
 import { Storage, arrayFilter, isPlainObject } from '@noeldemartin/utils';
-import { restoreExternalSource, serializeExternalSource } from 'soukai-bis/jobs/sync/external-sources';
-import type { ExternalSource, SerializedExternalSource } from 'soukai-bis/jobs/sync/external-sources';
+import { restoreSyncSource, serializeSyncSource } from 'soukai-bis/jobs/sync/sources';
+import type { SyncSource, SerializedSyncSource } from 'soukai-bis/jobs/sync/sources';
 import { getNamespace } from 'soukai-bis/lib/namespace';
 import type { ModelContainerUrls } from 'soukai-bis/sync/concerns/container-urls';
 import type { SyncSetupState, SyncStorageProvider } from 'soukai-bis/sync/Sync';
 
-type SyncStateKey = 'setupState' | 'containerUrls' | 'externalSources';
+type SyncStateKey = 'setupState' | 'containerUrls' | 'sources';
 
 export interface LocalStorageSyncStorageProviderOptions {
     namespace?: string;
@@ -38,20 +38,20 @@ export default class LocalStorageSyncStorageProvider implements SyncStorageProvi
         this.set('containerUrls', containerUrls);
     }
 
-    public getExternalSources(): ExternalSource[] {
-        const externalSources = this.get<SerializedExternalSource[]>('externalSources', []);
+    public getSources(): SyncSource[] {
+        const sources = this.get<SerializedSyncSource[]>('sources', []);
 
-        if (!Array.isArray(externalSources)) {
+        if (!Array.isArray(sources)) {
             return [];
         }
 
         return arrayFilter(
-            externalSources.map((source) => {
+            sources.map((source) => {
                 try {
-                    return restoreExternalSource(source);
+                    return restoreSyncSource(source);
                 } catch (error) {
                     // oxlint-disable-next-line no-console
-                    console.warn(`Ignoring external source ${source?.containerUrl ?? source?.instanceUrl}`, error);
+                    console.warn(`Ignoring source ${source?.containerUrl ?? source?.instanceUrl}`, error);
 
                     return null;
                 }
@@ -59,8 +59,8 @@ export default class LocalStorageSyncStorageProvider implements SyncStorageProvi
         );
     }
 
-    public setExternalSources(externalSources: ExternalSource[]): void {
-        this.set('externalSources', externalSources.map(serializeExternalSource));
+    public setSources(sources: SyncSource[]): void {
+        this.set('sources', sources.map(serializeSyncSource));
     }
 
     private get<T>(key: SyncStateKey, defaultValue: T): T {

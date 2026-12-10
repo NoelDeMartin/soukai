@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test';
 
-import { safeContainerUrl } from './urls';
+import { isSameOrDescendantUrl, safeContainerUrl } from './urls';
 
 describe('URL helpers (internals)', () => {
     it('safeContainerUrl', () => {
@@ -9,5 +9,17 @@ describe('URL helpers (internals)', () => {
         expect(safeContainerUrl('local://users/')).toBe('local://');
         expect(safeContainerUrl('local://users')).toBe('local://');
         expect(safeContainerUrl('local://')).toBe(null);
+    });
+
+    it('isSameOrDescendantUrl', () => {
+        const containerUrl = 'https://example.com/movies/';
+        const documentUrl = `${containerUrl}spirited-away`;
+
+        expect(isSameOrDescendantUrl(containerUrl, containerUrl)).toBe(true);
+        expect(isSameOrDescendantUrl(documentUrl, containerUrl)).toBe(true);
+        expect(isSameOrDescendantUrl(documentUrl, documentUrl)).toBe(true);
+        expect(isSameOrDescendantUrl(containerUrl, documentUrl)).toBe(false);
+        expect(isSameOrDescendantUrl(`${documentUrl}-2`, documentUrl)).toBe(false);
+        expect(isSameOrDescendantUrl('https://example.com/shows/', containerUrl)).toBe(false);
     });
 });

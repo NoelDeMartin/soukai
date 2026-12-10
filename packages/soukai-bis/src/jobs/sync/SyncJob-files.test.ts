@@ -340,12 +340,10 @@ describe('SyncJob files', () => {
         });
 
         // Assert
-        expect(failedFiles).toEqual([{ url: imageUrl, error: expect.any(Error) }]);
+        expect(failedFiles).toEqual([{ url: imageUrl, error: expect.any(Error), isExternal: false }]);
         expect(result).toEqual({
             failedDocuments: new Map(),
             failedFiles: new Map([[imageUrl, [failedFiles[0]?.error]]]),
-            failedExternalDocuments: new Map(),
-            failedExternalFiles: new Map(),
             syncedDocumentUrls: expect.anything(),
             syncedFileUrls: expect.anything(),
         });
@@ -397,7 +395,7 @@ describe('SyncJob files', () => {
         });
 
         // Assert
-        expect(failedFiles).toEqual([{ url: failingImageUrl, error: new Error('Interrupted') }]);
+        expect(failedFiles).toEqual([{ url: failingImageUrl, error: new Error('Interrupted'), isExternal: false }]);
         expect(failedDocuments.size).toBe(0);
         expect(await localEngine.getLocalFile(failingImageUrl)).toBeNull();
         expect(await localEngine.getLocalFile(imageUrl)).toMatchObject({ url: imageUrl, mimeType: 'image/jpeg' });

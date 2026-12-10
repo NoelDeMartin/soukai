@@ -45,7 +45,7 @@ import JobFailedError from 'soukai-bis/errors/JobFailedError';
 import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import Job from 'soukai-bis/jobs/Job';
-import { getExternalSourceUrl, isInExternalSource, type ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
+import { getSyncSourceUrl, type SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type { JobListener, JobStatus } from 'soukai-bis/jobs/types';
 import { isNonRDFResource } from 'soukai-bis/lib/internals/files';
 import { RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
@@ -90,7 +90,7 @@ import {
     withoutTombstones,
 } from './concerns/document-operations';
 import { addSyncFailure, FAILURE_EVENTS, warnSyncFailure } from './concerns/failures';
-import type { SyncFailureScope, SyncFailureType } from './concerns/failures';
+import type { SyncFailureType } from './concerns/failures';
 import { FilesSyncStrategies, getFileConflictType, isFileUpToDate } from './concerns/files';
 import type {
     FileConflict,
@@ -149,8 +149,9 @@ export interface SyncJobConfig {
     publicTypeIndexes?: TypeIndex[];
     privateTypeIndexes?: TypeIndex[];
     applicationModels: SyncApplicationModel[];
-    externalSources?: ExternalSource[];
+    sources?: SyncSource[];
     maxErrors?: number;
+    maxExternalErrors?: number;
     concurrency?: number;
     lastModifiedTolerance?: number;
     fixMalformedAttributes?: boolean;
@@ -193,26 +194,18 @@ export interface SyncJobResult {
     syncedFileUrls: Set<string>;
     failedDocuments: Map<string, unknown[]>;
     failedFiles: Map<string, unknown[]>;
-    failedExternalDocuments: Map<string, unknown[]>;
-    failedExternalFiles: Map<string, unknown[]>;
 }
 
 export interface DocumentFailedEvent {
     url: string;
     error: unknown;
+    isExternal: boolean;
 }
 
 export interface FileFailedEvent {
     url: string;
     error: unknown;
-}
-
-export interface ExternalDocumentFailedEvent extends DocumentFailedEvent {
-    source: ExternalSource;
-}
-
-export interface ExternalFileFailedEvent extends FileFailedEvent {
-    source: ExternalSource;
+    isExternal: boolean;
 }
 
 export interface SyncJobListener extends JobListener<SyncJobResult, SyncJobResult> {
@@ -221,8 +214,6 @@ export interface SyncJobListener extends JobListener<SyncJobResult, SyncJobResul
     onModelsRegistrationFailed?(event: ModelsRegistrationFailedEvent): unknown;
     onDocumentFailed?(event: DocumentFailedEvent): unknown;
     onFileFailed?(event: FileFailedEvent): unknown;
-    onExternalDocumentFailed?(event: ExternalDocumentFailedEvent): unknown;
-    onExternalFileFailed?(event: ExternalFileFailedEvent): unknown;
     onProfileUpdated?(profile: CompleteSolidUserProfile): unknown;
 }
 
@@ -237,8 +228,6 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
     public readonly failedDocuments = new Map<string, unknown[]>();
     public readonly failedFiles = new Map<string, unknown[]>();
-    public readonly failedExternalDocuments = new Map<string, unknown[]>();
-    public readonly failedExternalFiles = new Map<string, unknown[]>();
     public readonly syncedDocumentUrls = new Set<string>();
     public readonly syncedFileUrls = new Set<string>();
     private syncSemaphore: Semaphore;
@@ -246,7 +235,6 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     private syncedModels: ModelConstructor[];
     private fixMalformedAttributesModels: ModelConstructor[];
     private modelRegistrations: Map<ModelConstructor, ModelRegistration>;
-    private ownErrors: unknown[] = [];
     private registeredContainers = new Map<string, Set<ModelConstructor>>();
     private registeredInstances = new Map<string, Set<ModelConstructor>>();
     private documentsLastModifiedAt = new Map<string, Date | null>();
@@ -290,7 +278,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         );
         this.syncedModels = Array.from(this.config.applicationModels)
             .map((model) => model.model)
-            .concat(this.getExternalSources().flatMap((source) => source.models))
+            .concat(this.getSources().flatMap((source) => source.models))
             .concat([Container]);
         this.fixMalformedAttributesModels = getFixMalformedAttributesModels(
             this.config.applicationModels,
@@ -304,17 +292,6 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
     private get downloadsFiles(): boolean {
         return this.config.applicationModels.some((model) => model.files?.some((files) => files.availableOffline));
-    }
-
-    private get failuresByType(): Record<SyncFailureType, Record<SyncFailureScope, Map<string, unknown[]>>> {
-        return {
-            document: { own: this.failedDocuments, external: this.failedExternalDocuments },
-            file: { own: this.failedFiles, external: this.failedExternalFiles },
-        };
-    }
-
-    private get ownFailedUrlsCount(): number {
-        return this.failedDocuments.size + this.failedFiles.size;
     }
 
     private get lastModifiedTolerance(): number {
@@ -425,12 +402,20 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         }
     }
 
-    private getExternalSources(): ExternalSource[] {
-        return this.config.externalSources ?? [];
+    private getSources(): SyncSource[] {
+        return this.config.sources ?? [];
     }
 
-    private findExternalSource(url: string): ExternalSource | null {
-        return this.getExternalSources().find((source) => isInExternalSource(source, url)) ?? null;
+    private isModelContainer(url: string): boolean {
+        return Array.from(this.modelRegistrations.values()).some(({ containerUrl }) => containerUrl === url);
+    }
+
+    private isSourceContainer(url: string): boolean {
+        return this.getSources().some((source) => source.containerUrl === url);
+    }
+
+    private isExternal(url: string): boolean {
+        return !this.config.userProfile.storageUrls.some((storageUrl) => url.startsWith(storageUrl));
     }
 
     protected override getInitialStatus(): SyncJobStatus {
@@ -465,8 +450,6 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             syncedFileUrls: this.syncedFileUrls,
             failedDocuments: this.failedDocuments,
             failedFiles: this.failedFiles,
-            failedExternalDocuments: this.failedExternalDocuments,
-            failedExternalFiles: this.failedExternalFiles,
         };
     }
 
@@ -558,8 +541,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
         const containerUrls = Array.from(this.registeredContainers.keys());
         const instanceDocumentUrls = Array.from(this.registeredInstances.keys()).map((url) => urlRoute(url));
-        const externalSourceUrls = this.getExternalSources().map((source) => getExternalSourceUrl(source));
-        const urls = arrayUnique([...containerUrls, ...instanceDocumentUrls, ...externalSourceUrls]);
+        const sourceUrls = this.getSources().map((source) => getSyncSourceUrl(source));
+        const urls = arrayUnique([...containerUrls, ...instanceDocumentUrls, ...sourceUrls]);
         const remoteDocumentsStatus = this.requireStatus().children[0];
 
         remoteDocumentsStatus.children = urls.map(() => ({ completed: false }));
@@ -644,18 +627,18 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     private async syncLocalDocuments(): Promise<void> {
         await this.prepareUnsyncedContainers();
         await this.syncLocalContainer(this.config.userProfile.storageUrls[0], this.requireStatus().children[1]);
-        await this.syncLocalExternalSources();
+        await this.syncLocalSources();
         await this.updateProgress((status) => (status.children[1].completed = true));
     }
 
-    private async syncLocalExternalSources(): Promise<void> {
-        for (const source of this.getExternalSources()) {
-            if (this.failedExternalDocuments.has(getExternalSourceUrl(source))) {
+    private async syncLocalSources(): Promise<void> {
+        for (const source of this.getSources()) {
+            if (this.failedDocuments.has(getSyncSourceUrl(source))) {
                 continue;
             }
 
             if (source.containerUrl !== undefined) {
-                await this.syncLocalContainer(source.containerUrl, undefined, { register: false });
+                await this.syncLocalContainer(source.containerUrl, undefined, { register: false, isSource: true });
 
                 continue;
             }
@@ -937,11 +920,14 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     private async syncLocalContainer(
         url: string,
         status?: JobStatus,
-        options: { register?: boolean } = {},
+        options: { register?: boolean; isSource?: boolean } = {},
     ): Promise<void> {
         this.assertNotCancelled(this.getResult());
 
-        if (!this.unsyncedContainers.has(url)) {
+        const register = options.register !== false || this.isModelContainer(url);
+        const isPushedAsSource = !options.isSource && this.isSourceContainer(url);
+
+        if (isPushedAsSource || !this.unsyncedContainers.has(url)) {
             if (status) {
                 await this.updateProgress(() => (status.completed = true));
             }
@@ -987,10 +973,10 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 status?.children?.slice(pendingUrls.length + containerChildrenUrls.length),
             );
 
-            if (options.register === false) {
+            if (!register) {
                 await Promise.all(
                     containerChildrenUrls.map((containerUrl) =>
-                        this.syncLocalContainer(containerUrl, undefined, options),
+                        this.syncLocalContainer(containerUrl, undefined, { register }),
                     ),
                 );
 
@@ -1277,10 +1263,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                   this.syncedModels,
               )
             : [];
-        const shouldFixMalformed =
-            this.fixMalformedAttributesModels.length > 0 && !this.findExternalSource(remoteDocument.url);
 
-        if (!shouldFixMalformed) {
+        if (!this.shouldFixMalformedAttributes(remoteDocument.url)) {
             return backfillUpdates;
         }
 
@@ -1293,7 +1277,11 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     }
 
     private shouldBackfill(documentUrl: string): boolean {
-        return !documentUrl.endsWith('/') && !this.findExternalSource(documentUrl);
+        return !documentUrl.endsWith('/') && !this.isExternal(documentUrl);
+    }
+
+    private shouldFixMalformedAttributes(documentUrl: string): boolean {
+        return this.fixMalformedAttributesModels.length > 0 && !this.isExternal(documentUrl);
     }
 
     private getSyncedResourceUrls(document: SolidDocument): string[] {
@@ -1395,8 +1383,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             })),
         ];
 
-        const shouldFixMalformed =
-            this.fixMalformedAttributesModels.length > 0 && !this.findExternalSource(remoteDocument.url);
+        const shouldFixMalformed = this.shouldFixMalformedAttributes(remoteDocument.url);
         const allRemoteUpdates = remoteUpdates.concat(
             shouldFixMalformed
                 ? await getMalformedDocumentUpdates(
@@ -2211,49 +2198,54 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             throw error;
         }
 
-        const externalSource = this.findExternalSource(url);
-        const scope: SyncFailureScope = externalSource ? 'external' : 'own';
+        const isExternal = this.isExternal(url);
+        const failures = type === 'document' ? this.failedDocuments : this.failedFiles;
 
-        addSyncFailure(this.failuresByType[type][scope], url, error);
+        addSyncFailure(failures, url, error);
 
-        if (!this._listeners.hasListeners(FAILURE_EVENTS[type][scope])) {
-            warnSyncFailure(type, scope, url, error);
+        if (!this._listeners.hasListeners(FAILURE_EVENTS[type])) {
+            warnSyncFailure(type, url, error, isExternal);
         }
 
-        if (externalSource) {
-            await this.emitErrorEvent(type, url, () =>
-                this._listeners.emit(FAILURE_EVENTS[type].external, { source: externalSource, url, error }),
-            );
+        const tooManyErrorsError = this.getTooManyErrorsError(isExternal);
 
-            return;
-        }
+        await this.emitErrorEvent(type, { url, error, isExternal });
 
-        this.ownErrors.push(error);
-
-        const maxErrors = this.config.maxErrors ?? DEFAULT_MAX_ERRORS;
-        const jobFailedError = this.ownFailedUrlsCount >= maxErrors ? this.createTooManyErrorsError() : null;
-
-        await this.emitErrorEvent(type, url, () => this._listeners.emit(FAILURE_EVENTS[type].own, { url, error }));
-
-        if (jobFailedError) {
-            throw jobFailedError;
+        if (tooManyErrorsError) {
+            throw tooManyErrorsError;
         }
     }
 
-    private async emitErrorEvent(type: SyncFailureType, url: string, emit: () => Promise<void>): Promise<void> {
+    private async emitErrorEvent(type: SyncFailureType, event: DocumentFailedEvent | FileFailedEvent): Promise<void> {
         try {
-            await emit();
+            await this._listeners.emit(FAILURE_EVENTS[type], event);
         } catch (listenerError) {
             // oxlint-disable-next-line no-console
-            console.error(`Failed notifying ${type} sync error for ${url}`, listenerError);
+            console.error(`Failed notifying ${type} sync error for ${event.url}`, listenerError);
         }
     }
 
-    private createTooManyErrorsError(): JobFailedError {
-        return new JobFailedError(`Too many errors during sync (${this.ownFailedUrlsCount}).`, {
+    private getTooManyErrorsError(isExternal: boolean): JobFailedError | null {
+        const maxErrors = isExternal ? this.config.maxExternalErrors : (this.config.maxErrors ?? DEFAULT_MAX_ERRORS);
+
+        if (maxErrors === undefined) {
+            return null;
+        }
+
+        const failures = [...this.failedDocuments, ...this.failedFiles].filter(
+            ([url]) => this.isExternal(url) === isExternal,
+        );
+
+        if (failures.length < maxErrors) {
+            return null;
+        }
+
+        const errors = failures.flatMap(([_, urlErrors]) => urlErrors);
+
+        return new JobFailedError(`Too many ${isExternal ? 'external ' : ''}errors during sync (${failures.length}).`, {
             cause: new AggregateError(
-                [...this.ownErrors],
-                `${this.ownErrors.length} errors found in ${this.ownFailedUrlsCount} documents or files.`,
+                errors,
+                `${errors.length} errors found in ${failures.length} documents or files.`,
             ),
         });
     }

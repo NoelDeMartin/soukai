@@ -1,16 +1,15 @@
 export type SyncFailureType = 'document' | 'file';
-export type SyncFailureScope = 'own' | 'external';
 
 export const FAILURE_EVENTS = {
-    document: { own: 'onDocumentFailed', external: 'onExternalDocumentFailed' },
-    file: { own: 'onFileFailed', external: 'onExternalFileFailed' },
+    document: 'onDocumentFailed',
+    file: 'onFileFailed',
 } as const;
 
 export function addSyncFailure(failures: Map<string, unknown[]>, url: string, error: unknown): void {
     failures.set(url, [...(failures.get(url) ?? []), error]);
 }
 
-export function warnSyncFailure(type: SyncFailureType, scope: SyncFailureScope, url: string, error: unknown): void {
+export function warnSyncFailure(type: SyncFailureType, url: string, error: unknown, isExternal: boolean): void {
     // oxlint-disable-next-line no-console
-    console.warn(`Failed syncing ${scope === 'external' ? 'external ' : ''}${type} ${url}`, error);
+    console.warn(`Failed syncing ${isExternal ? 'external ' : ''}${type} ${url}`, error);
 }

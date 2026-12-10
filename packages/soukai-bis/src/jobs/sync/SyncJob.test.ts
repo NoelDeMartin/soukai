@@ -691,7 +691,7 @@ describe('SyncJob', () => {
 
         // Assert
         expect(failedEvents).toHaveLength(1);
-        expect(failedEvents[0]).toEqual({ url: failingDocumentUrl, error: expect.any(Error) });
+        expect(failedEvents[0]).toEqual({ url: failingDocumentUrl, error: expect.any(Error), isExternal: false });
         expect(failedDocuments).toEqual(new Map([[failingDocumentUrl, [failedEvents[0]?.error]]]));
         expect(await localEngine.readDocumentIfExists(documentUrl)).not.toBeNull();
     });

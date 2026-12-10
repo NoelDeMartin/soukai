@@ -4,12 +4,10 @@ import type { ListenerPayload, ListenersManager } from '@noeldemartin/utils';
 import type { LocalChangeset } from 'soukai-bis/engines/LocalEngine';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
-import type { ExternalSource } from 'soukai-bis/jobs/sync/external-sources';
+import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type SyncJob from 'soukai-bis/jobs/sync/SyncJob';
 import type {
     DocumentFailedEvent,
-    ExternalDocumentFailedEvent,
-    ExternalFileFailedEvent,
     FileFailedEvent,
     FilePushedEvent,
     ModelsRegisteredEvent,
@@ -51,7 +49,7 @@ export interface SyncProperties extends SyncFailures {
     error: unknown;
     setupState: SyncSetupState | null;
     containerUrls: Record<string, ModelContainerUrls>;
-    externalSources: ExternalSource[];
+    sources: SyncSource[];
     activeJob: SyncJob | null;
 }
 
@@ -71,8 +69,6 @@ export interface SyncListener {
     onModelsRegistrationFailed?(event: ModelsRegistrationFailedEvent): unknown;
     onDocumentFailed?(event: DocumentFailedEvent): unknown;
     onFileFailed?(event: FileFailedEvent): unknown;
-    onExternalDocumentFailed?(event: ExternalDocumentFailedEvent): unknown;
-    onExternalFileFailed?(event: ExternalFileFailedEvent): unknown;
     onFilePushed?(event: FilePushedEvent): unknown;
 }
 
@@ -92,6 +88,7 @@ export interface SyncSessionBaseConfig extends SyncListener {
     online?: boolean;
     autoPush?: boolean;
     maxErrors?: number;
+    maxExternalErrors?: number;
     resolveConflict?(conflict: SyncConflict): Promise<SyncConflictResolution>;
 }
 
@@ -164,14 +161,6 @@ export default class SyncSession {
 
     public get failedFiles(): Record<string, unknown[]> {
         return this._failures.failedFiles;
-    }
-
-    public get failedExternalDocuments(): Record<string, unknown[]> {
-        return this._failures.failedExternalDocuments;
-    }
-
-    public get failedExternalFiles(): Record<string, unknown[]> {
-        return this._failures.failedExternalFiles;
     }
 
     public get activeJob(): SyncJob | null {
@@ -297,7 +286,7 @@ export default class SyncSession {
                 ...emptySyncFailures(),
                 setupState: this.service.setupState,
                 containerUrls: this.service.containerUrls,
-                externalSources: this.service.externalSources,
+                sources: this.service.sources,
                 activeJob: null,
             });
 

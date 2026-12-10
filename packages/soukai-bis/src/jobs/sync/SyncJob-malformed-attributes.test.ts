@@ -277,7 +277,7 @@ describe('SyncJob malformed attributes', () => {
         expect(quadsToTurtle(localDocument.getQuads())).toContain('<https://example.org>');
     });
 
-    it('does not patch external sources when fixMalformedAttributes is enabled', async () => {
+    it('does not patch external documents when fixMalformedAttributes is enabled', async () => {
         // Arrange
         const Bookmark = defineSchema({
             rdfContext: 'https://schema.org/',
@@ -309,7 +309,7 @@ describe('SyncJob malformed attributes', () => {
             ...config,
             fixMalformedAttributes: true,
             applicationModels: [{ model: Bookmark, registration: false }],
-            externalSources: [{ containerUrl: externalContainerUrl, models: [Bookmark] }],
+            sources: [{ containerUrl: externalContainerUrl, models: [Bookmark] }],
         });
 
         // Assert

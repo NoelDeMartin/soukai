@@ -191,7 +191,7 @@ describe('SyncJob backfill', () => {
         expect(localDocument?.statements(undefined, undefined, resourceUrl) ?? []).toHaveLength(0);
     });
 
-    it('does not backfill external sources', async () => {
+    it('does not backfill external documents', async () => {
         // Arrange
         const externalContainerUrl = fakeContainerUrl({ baseUrl: 'https://external.example/' });
         const externalDocumentUrl = `${externalContainerUrl}alice`;
@@ -206,7 +206,7 @@ describe('SyncJob backfill', () => {
         await SyncJob.run({
             ...config,
             applicationModels: [{ model: UserWithHistory, registration: false }],
-            externalSources: [{ containerUrl: externalContainerUrl, models: [UserWithHistory] }],
+            sources: [{ containerUrl: externalContainerUrl, models: [UserWithHistory] }],
         });
 
         // Assert
