@@ -1,0 +1,14 @@
+@prefix schema: <https://schema.org/> .
+
+<{{ documentUrl }}#it>
+    a schema:ItemList ;
+    schema:name "Favorites" ;
+    schema:itemListElement <{{ documentUrl }}#item-1> .
+
+<{{ documentUrl }}#item-1>
+    a schema:ListItem ;
+    schema:item <{{ documentUrl }}#movie-1> .
+
+<{{ documentUrl }}#movie-1>
+    a schema:Movie ;
+    schema:name "Alien" .

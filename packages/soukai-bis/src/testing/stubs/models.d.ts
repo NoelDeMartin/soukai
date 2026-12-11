@@ -8,6 +8,8 @@ import type ManagerGrant from './ManagerGrant';
 import type Movie from './Movie';
 import type MoviesCollection from './MoviesCollection';
 import type MoviesCollectionWithHistory from './MoviesCollectionWithHistory';
+import type MoviesList from './MoviesList';
+import type MoviesListItem from './MoviesListItem';
 import type MovieWithHistory from './MovieWithHistory';
 import type Playlist from './Playlist';
 import type PlaylistWithHistory from './PlaylistWithHistory';
@@ -45,6 +47,8 @@ declare module 'soukai-bis' {
         MovieWithHistory: typeof MovieWithHistory;
         MoviesCollection: typeof MoviesCollection;
         MoviesCollectionWithHistory: typeof MoviesCollectionWithHistory;
+        MoviesList: typeof MoviesList;
+        MoviesListItem: typeof MoviesListItem;
         Playlist: typeof Playlist;
         PlaylistWithHistory: typeof PlaylistWithHistory;
         Post: typeof Post;

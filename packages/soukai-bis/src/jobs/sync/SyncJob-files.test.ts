@@ -5,6 +5,8 @@ import { fileLocalChanges } from 'soukai-bis/engines/local-changes';
 import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/ComputedAttributesCache';
 import type TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
+import Movie from 'soukai-bis/testing/stubs/Movie';
+import MoviesList from 'soukai-bis/testing/stubs/MoviesList';
 import User from 'soukai-bis/testing/stubs/User';
 import { containerTurtle } from 'soukai-bis/testing/utils/rdf';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -711,5 +713,34 @@ describe('SyncJob files', () => {
         expect(FakeServer.getRequests(imageUrl)).toHaveLength(0);
         expect(await localEngine.getDocumentLocalChanges(imageUrl)).not.toBeNull();
         expect(await (await localEngine.readFile(imageUrl)).text()).toEqual('image');
+    });
+
+    it('does not match container files config for embedded same-document models', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const imageUrl = `${containerUrl}poster.png`;
+
+        await localEngine.createDocument(
+            documentUrl,
+            turtleToQuadsSync(syncFixture('movies-list.ttl', { documentUrl })),
+        );
+        await localEngine.writeFile(imageUrl, new Blob(['image'], { type: 'image/png' }), {
+            localChanges: fileLocalChanges(imageUrl, 'created'),
+        });
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [
+                { model: MoviesList, registration: false },
+                { model: Movie, registration: false, files: [{ strategy: 'container' }] },
+            ],
+        });
+
+        // Assert
+        expect(FakeServer.getRequests(imageUrl)).toHaveLength(0);
+        expect(await localEngine.getDocumentLocalChanges(imageUrl)).not.toBeNull();
     });
 });

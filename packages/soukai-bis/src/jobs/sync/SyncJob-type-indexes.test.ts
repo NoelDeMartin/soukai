@@ -6,6 +6,8 @@ import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import { bootModels } from 'soukai-bis/models/registry';
 import { defineSchema } from 'soukai-bis/models/schema';
 import type { ModelConstructor } from 'soukai-bis/models/types';
+import Movie from 'soukai-bis/testing/stubs/Movie';
+import MoviesList from 'soukai-bis/testing/stubs/MoviesList';
 import User from 'soukai-bis/testing/stubs/User';
 import { containerTurtle } from 'soukai-bis/testing/utils/rdf';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
@@ -547,6 +549,78 @@ describe('SyncJob type indexes', () => {
             expect.objectContaining({ [documentUrl]: expect.any(Date), [nestedDocumentUrl]: expect.any(Date) }),
         );
         expect(await localEngine.getDocumentsLocalChanges()).toEqual({});
+    });
+
+    it('does not register embedded same-document models in the type index', async () => {
+        // Arrange
+        const listContainerUrl = fakeContainerUrl({ baseUrl: config.userProfile.storageUrls[0] });
+        const listDocumentUrl = fakeDocumentUrl({ containerUrl: listContainerUrl });
+
+        FakeServer.respondOnce(listDocumentUrl, FakeResponse.notFound());
+        FakeServer.respondOnce(listDocumentUrl, FakeResponse.success());
+
+        await createUnsyncedDocument(
+            localEngine,
+            listDocumentUrl,
+            await quadsToJsonLD(turtleToQuadsSync(syncFixture('movies-list.ttl', { documentUrl: listDocumentUrl }))),
+        );
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            publicTypeIndexes: [publicTypeIndex],
+            privateTypeIndexes: [privateTypeIndex],
+            applicationModels: [
+                { model: MoviesList, registration: true },
+                { model: Movie, registration: true },
+            ],
+            onModelsRegistered,
+        });
+
+        // Assert
+        expect(registeredModels).toHaveLength(1);
+        expect(registeredModels[0]?.[0]).toBe(privateTypeIndex);
+        expect(registeredModels[0]?.[1]).toEqual([MoviesList]);
+        expect(registeredModels[0]?.[2]).toEqual('container');
+        expect(privateTypeIndex.registrations?.map((r) => [r.forClass, r.instanceContainer])).toEqual([
+            [['https://schema.org/ItemList'], listContainerUrl],
+        ]);
+    });
+
+    it('does not register embedded same-document models in instance mode', async () => {
+        // Arrange
+        const listContainerUrl = fakeContainerUrl({ baseUrl: config.userProfile.storageUrls[0] });
+        const listDocumentUrl = fakeDocumentUrl({ containerUrl: listContainerUrl });
+
+        FakeServer.respondOnce(listDocumentUrl, FakeResponse.notFound());
+        FakeServer.respondOnce(listDocumentUrl, FakeResponse.success());
+
+        await createUnsyncedDocument(
+            localEngine,
+            listDocumentUrl,
+            await quadsToJsonLD(turtleToQuadsSync(syncFixture('movies-list.ttl', { documentUrl: listDocumentUrl }))),
+        );
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            publicTypeIndexes: [publicTypeIndex],
+            privateTypeIndexes: [privateTypeIndex],
+            applicationModels: [
+                { model: MoviesList, registration: { mode: 'instance' } },
+                { model: Movie, registration: { mode: 'instance' } },
+            ],
+            onModelsRegistered,
+        });
+
+        // Assert
+        expect(registeredModels).toHaveLength(1);
+        expect(registeredModels[0]?.[0]).toBe(privateTypeIndex);
+        expect(registeredModels[0]?.[1]).toEqual([MoviesList]);
+        expect(registeredModels[0]?.[2]).toEqual('instance');
+        expect(privateTypeIndex.registrations?.map((r) => [r.forClass, r.instance])).toEqual([
+            [['https://schema.org/ItemList'], `${listDocumentUrl}#it`],
+        ]);
     });
 
     function respondWithContainerACL(): void {

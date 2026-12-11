@@ -26,6 +26,8 @@ import ManagerGrant from 'soukai-bis/testing/stubs/ManagerGrant';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import MoviesCollection from 'soukai-bis/testing/stubs/MoviesCollection';
 import MoviesCollectionWithHistory from 'soukai-bis/testing/stubs/MoviesCollectionWithHistory';
+import MoviesList from 'soukai-bis/testing/stubs/MoviesList';
+import MoviesListItem from 'soukai-bis/testing/stubs/MoviesListItem';
 import MovieWithHistory from 'soukai-bis/testing/stubs/MovieWithHistory';
 import Playlist from 'soukai-bis/testing/stubs/Playlist';
 import PlaylistWithHistory from 'soukai-bis/testing/stubs/PlaylistWithHistory';
@@ -90,6 +92,8 @@ beforeEach(async () => {
             Movie,
             MoviesCollection,
             MoviesCollectionWithHistory,
+            MoviesList,
+            MoviesListItem,
             MovieWithHistory,
             MultiClassTask,
             Playlist,

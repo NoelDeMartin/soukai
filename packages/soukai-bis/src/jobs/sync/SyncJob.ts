@@ -103,6 +103,7 @@ import type {
     SyncFilesConfig,
 } from './concerns/files';
 import { getFixMalformedAttributesModels, getMalformedDocumentUpdates } from './concerns/malformed-attributes';
+import { getDocumentPrimaryResources } from './concerns/primary-resources';
 import { addRegisteredModels, syncContainerRegistration, syncInstanceRegistration } from './concerns/registrations';
 import type {
     ModelRegistration,
@@ -1140,17 +1141,10 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                         });
                     }
 
-                    const documentResources = new Map<string, Set<string>>();
-                    for (const quad of localDocument.statements(undefined, RDF_TYPE_PREDICATE)) {
-                        const resourceId =
-                            quad.subject.termType === 'BlankNode' ? `_:${quad.subject.value}` : quad.subject.value;
-                        const resourceRDFClasses = documentResources.get(resourceId) ?? new Set();
-
-                        resourceRDFClasses.add(quad.object.value);
-                        documentResources.set(resourceId, resourceRDFClasses);
-                    }
-
-                    syncedDocumentResources.set(documentUrl, documentResources);
+                    syncedDocumentResources.set(
+                        documentUrl,
+                        getDocumentPrimaryResources(localDocument, this.syncedModels),
+                    );
                 } catch (error) {
                     await this.handleDocumentError(documentUrl, error);
                 } finally {
@@ -2104,8 +2098,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 const rdfClasses = new Set(
                     Object.values(documents)
                         .filter((document) => document.url !== containerUrl)
-                        .flatMap((document) => document.statements(undefined, RDF_TYPE_PREDICATE))
-                        .map((quad) => quad.object.value),
+                        .flatMap((document) => [...getDocumentPrimaryResources(document, this.syncedModels).values()])
+                        .flatMap((resourceClasses) => [...resourceClasses]),
                 );
 
                 return models.filter(({ model }) => model.matchesRDFClasses(rdfClasses)).flatMap(({ files }) => files);
