@@ -172,6 +172,22 @@ try {
 await user.postTitles.updateValue({ refresh: true });
 ```
 
+## Deferring auto-push
+
+When using [local-first synchronization](./local-first.md) with `autoPush` enabled, local changes are pushed automatically after a short debounce. During heavy batch operations (such as imports or bulk metadata updates), you can defer auto-push with `Sync.withDeferredAutoPush` so changes are pushed once the operation finishes:
+
+```ts
+import { Sync } from 'soukai-bis';
+
+await Sync.withDeferredAutoPush(async () => {
+    for (const title of ['One', 'Two', 'Three']) {
+        await Post.create({ title });
+    }
+});
+```
+
+If an operation can't easily be wrapped in a single callback, you can also control deferral manually with `Sync.deferAutoPush()` and `Sync.resumeAutoPush()`. Calls are reference-counted, so nested or overlapping operations will keep auto-push deferred until the last one resumes, and nothing is pushed if `autoPush` is disabled or no local changes were made.
+
 ## Marking models for deletion
 
 Instead of deleting a model right away, you can also mark it for deletion using the `markForDeletion` method. The model will be deleted the next time it's saved:

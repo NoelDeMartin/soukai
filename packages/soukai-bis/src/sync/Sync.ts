@@ -1,4 +1,14 @@
-import { ListenersManager, arrayEquals, arrayFrom, facade, fail, invade, once, urlRoute } from '@noeldemartin/utils';
+import {
+    ListenersManager,
+    arrayEquals,
+    arrayFrom,
+    facade,
+    fail,
+    invade,
+    once,
+    silenced,
+    urlRoute,
+} from '@noeldemartin/utils';
 import type { ListenerPayload, Listeners } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import {
@@ -50,6 +60,7 @@ export class SyncService {
     private _containerUrls: Record<string, ModelContainerUrls> = {};
     private _sources: SyncSource[] = [];
     private _localContainerUrls = new Map<ModelConstructor, string>();
+    private _deferredAutoPushCount = 0;
 
     public get session(): SyncSession | null {
         return this._session;
@@ -89,6 +100,10 @@ export class SyncService {
 
     public get sources(): SyncSource[] {
         return this._sources.slice(0);
+    }
+
+    public get autoPushDeferred(): boolean {
+        return this._deferredAutoPushCount > 0;
     }
 
     public async boot(config: SyncBootConfig): Promise<void> {
@@ -207,6 +222,41 @@ export class SyncService {
         }
 
         return session;
+    }
+
+    public deferAutoPush(): void {
+        this._deferredAutoPushCount++;
+        this._session?.cancelScheduledPush();
+    }
+
+    public async resumeAutoPush(): Promise<void> {
+        if (this._deferredAutoPushCount === 0) {
+            return;
+        }
+
+        this._deferredAutoPushCount--;
+
+        if (this._deferredAutoPushCount === 0) {
+            await this._session?.refreshLocalChanges();
+        }
+    }
+
+    public async withDeferredAutoPush<T>(operation: () => Promise<T> | T): Promise<T> {
+        this.deferAutoPush();
+
+        let result: T;
+
+        try {
+            result = await operation();
+        } catch (error) {
+            await silenced(this.resumeAutoPush());
+
+            throw error;
+        }
+
+        await this.resumeAutoPush();
+
+        return result;
     }
 
     protected getRegisteredModels(): SyncApplicationModel[] {

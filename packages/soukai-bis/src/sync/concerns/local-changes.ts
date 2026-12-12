@@ -26,6 +26,7 @@ function shouldPushLocalChanges(session: SyncSession, changesets: LocalChangeset
 
     return (
         autoPush &&
+        !service.autoPushDeferred &&
         service.setupCompleted &&
         !session.syncing &&
         changesets.length > 0 &&

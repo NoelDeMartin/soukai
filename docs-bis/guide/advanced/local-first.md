@@ -139,7 +139,7 @@ await session.synchronize();
 
 This will pull changes from the POD into the local engine, push local changes to the POD, and merge the CRDT operations of documents modified in both places. It will also register the containers of your models in the user's type indexes, if they aren't registered already.
 
-Once the setup is completed, local changes will also be synchronized automatically in the background. You can disable this with the `autoPush` option when connecting, or calling `session.setAutoPush(false)`.
+Once the setup is completed, local changes will also be synchronized automatically in the background. You can disable this with the `autoPush` option when connecting, or calling `session.setAutoPush(false)`. By default, pushes are debounced by 1000ms; you can customize this with the `autoPushDelay` option or `session.setAutoPushDelay()`.
 
 #### Sources
 

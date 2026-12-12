@@ -1,6 +1,6 @@
 import type { CompleteSolidUserProfile } from '@noeldemartin/solid-utils';
 import { Semaphore, coalesce, debounce, fail, invade } from '@noeldemartin/utils';
-import type { ListenerPayload, ListenersManager } from '@noeldemartin/utils';
+import type { DebouncedFunction, ListenerPayload, ListenersManager } from '@noeldemartin/utils';
 import type { LocalChangeset } from 'soukai-bis/engines/LocalEngine';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
@@ -87,6 +87,7 @@ export interface SyncDisconnectOptions {
 export interface SyncSessionBaseConfig extends SyncListener {
     online?: boolean;
     autoPush?: boolean;
+    autoPushDelay?: number;
     maxErrors?: number;
     maxExternalErrors?: number;
     resolveConflict?(conflict: SyncConflict): Promise<SyncConflictResolution>;
@@ -116,7 +117,7 @@ export default class SyncSession {
     private resetOnDisconnect = false;
     private onDisconnected: (() => unknown) | null = null;
     private unsubscribers: (() => void)[] = [];
-    private pushLocalChanges = debounce(() => this.synchronize(), 1000);
+    private pushLocalChanges: DebouncedFunction<[]>;
 
     constructor(
         config: SyncSessionConfig,
@@ -127,6 +128,7 @@ export default class SyncSession {
         this.profileManager = config.profileManager ?? new SyncProfileManager(config.user);
         this.service = service;
         this.autoPush = config.autoPush ?? true;
+        this.pushLocalChanges = debounce(() => this.synchronize(), config.autoPushDelay ?? 1000);
         this.listeners = listeners;
         this._online = config.online ?? getDefaultOnlineStatus();
     }
@@ -179,6 +181,10 @@ export default class SyncSession {
         await this.stopSession();
     }
 
+    public cancelScheduledPush(): void {
+        this.pushLocalChanges.cancel();
+    }
+
     public setAutoPush(autoPush: boolean): void {
         if (!this.isActive()) {
             return;
@@ -187,8 +193,17 @@ export default class SyncSession {
         this.autoPush = autoPush;
 
         if (!autoPush) {
-            this.pushLocalChanges.cancel();
+            this.cancelScheduledPush();
         }
+    }
+
+    public setAutoPushDelay(delay: number): void {
+        if (!this.isActive()) {
+            return;
+        }
+
+        this.cancelScheduledPush();
+        this.pushLocalChanges = debounce(() => this.synchronize(), delay);
     }
 
     public setOnline(online: boolean): void {
@@ -206,7 +221,14 @@ export default class SyncSession {
             this.pushLocalChanges.cancel();
         }
 
-        if (online && !wasOnline && this.autoPush && this.service.setupCompleted && this._localChangesCount > 0) {
+        if (
+            online &&
+            !wasOnline &&
+            this.autoPush &&
+            !this.service.autoPushDeferred &&
+            this.service.setupCompleted &&
+            this._localChangesCount > 0
+        ) {
             this.pushLocalChanges();
         }
     }
