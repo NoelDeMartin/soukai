@@ -70,7 +70,7 @@ import { migrateSchema } from './concerns/migrations';
 import { initializeEmptyDocumentRelations, isUsingSameDocument, loadDocumentRelations } from './concerns/rdf';
 import { updateModelSchema } from './concerns/schemas';
 import { hydrateModel, serializeModel } from './concerns/serialization';
-import type { SerializedModel } from './concerns/serialization';
+import type { SerializeModelOptions, SerializedModel } from './concerns/serialization';
 import type Metadata from './crdts/Metadata';
 import type Operation from './crdts/Operation';
 import type Tombstone from './crdts/Tombstone';
@@ -1260,8 +1260,8 @@ export default class Model<
         );
     }
 
-    public serialize(): SerializedModel {
-        return serializeModel(this);
+    public serialize(options: SerializeModelOptions = {}): SerializedModel {
+        return serializeModel(this, options);
     }
 
     public async toRDF(): Promise<Quad[]> {

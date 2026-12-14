@@ -1,8 +1,10 @@
 import { invade, isArray, required } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
+import { canonicalModel, getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import { requireBootedModel } from 'soukai-bis/models/registry';
 import type Relation from 'soukai-bis/models/relations/Relation';
+import { getRelatedClasses } from 'soukai-bis/models/relations/utils';
 import { isMultiModelRelation, isSingleModelRelation } from 'soukai-bis/models/relations/utils/helpers';
 import {
     MODELS_IN_OTHER_DOCUMENT_IDS,
@@ -12,34 +14,13 @@ import {
     NEW_MODEL,
     NEW_MODELS,
 } from 'soukai-bis/models/relations/utils/internals';
-import type { LegacyTimestamps } from 'soukai-bis/models/types';
+import type { LegacyTimestamps, ModelConstructor } from 'soukai-bis/models/types';
+import { unwrapType } from 'soukai-bis/zod/soukai';
+import { isUrlField } from 'soukai-bis/zod/utils';
+import { ZodArray } from 'zod';
+import type { SomeType } from 'zod/v4/core';
 
-export interface SerializedRelation {
-    related?: number | number[] | null;
-    documentModelsLoaded: boolean;
-    modelInSameDocument?: number;
-    modelInOtherDocumentId?: string;
-    modelsInSameDocument?: number[];
-    modelsInOtherDocumentIds?: string[];
-}
-
-export interface SerializedModelNode {
-    modelName: string;
-    attributes: Record<string, unknown>;
-    exists: boolean;
-    documentExists: boolean;
-    sourceDocumentUrl: string | null;
-    legacyTimestamps: LegacyTimestamps | null;
-    relations: Record<string, SerializedRelation>;
-    computed: Record<string, unknown>;
-    staleRDFProperties: string[] | null;
-    rdfPrefixAliases: { classes: boolean; properties: string[] } | null;
-    malformedAttributes?: string[] | null;
-}
-
-export interface SerializedModel {
-    nodes: SerializedModelNode[];
-}
+const urlFieldsCache = new WeakMap<SomeType, Set<string>>();
 
 function invaded(model: Model) {
     return invade(model, [
@@ -53,19 +34,83 @@ function invaded(model: Model) {
     ]);
 }
 
-function arrayFromNullable<T>(items: Iterable<T> | null): T[] | null {
-    return items && Array.from(items);
+function getUrlFields(modelClass: ModelConstructor): Set<string> {
+    const fieldsSchema = getSchema(modelClass).fields;
+    const cached = urlFieldsCache.get(fieldsSchema);
+
+    if (cached) {
+        return cached;
+    }
+
+    const fields = Object.entries(fieldsSchema.def.shape)
+        .filter(([, definition]) => isUrlField(definition))
+        .map(([field]) => field);
+    const urlFields = new Set(fields);
+
+    urlFieldsCache.set(fieldsSchema, urlFields);
+
+    return urlFields;
+}
+
+function mapUrls(
+    modelClass: ModelConstructor,
+    attributes: Record<string, unknown>,
+    map: (url: string) => string,
+): Record<string, unknown> {
+    const urlFields = getUrlFields(modelClass);
+    const mapped = { ...attributes };
+
+    for (const [field, value] of Object.entries(attributes)) {
+        if (!urlFields.has(field)) {
+            continue;
+        }
+
+        if (Array.isArray(value)) {
+            mapped[field] = value.map((item) => (typeof item === 'string' ? map(item) : item));
+        } else if (typeof value === 'string') {
+            mapped[field] = map(value);
+        }
+    }
+
+    return mapped;
+}
+
+function relativeUrl(url: string, documentUrl: string): string {
+    if (url === documentUrl) {
+        return '';
+    }
+
+    if (url.startsWith(`${documentUrl}#`)) {
+        return url.slice(documentUrl.length);
+    }
+
+    return url;
+}
+
+function absoluteUrl(url: string, documentUrl: string): string {
+    if (url === '') {
+        return documentUrl;
+    }
+
+    if (url.startsWith('#')) {
+        return documentUrl + url;
+    }
+
+    return url;
 }
 
 function nullOrUndefined(value: unknown): null | undefined {
     return value === null ? null : undefined;
 }
 
-function serializeComputedAttributes(model: Model): Record<string, unknown> {
+function serializeComputedAttributes(model: Model, options: SerializeModelOptions): Record<string, unknown> {
     const computed: Record<string, unknown> = {};
 
     for (const [name, computedAttribute] of Object.entries(invaded(model)._computedAttributes)) {
-        if (computedAttribute.value === undefined) {
+        if (
+            computedAttribute.value === undefined ||
+            (options.documentSnapshot && computedAttribute.invalidationStrategy === 'container')
+        ) {
             continue;
         }
 
@@ -91,7 +136,12 @@ function hasRelationState(relation: Relation): boolean {
     return false;
 }
 
-function serializeModelNode(model: Model, serialized: SerializedModel, indexes: Map<Model, number>): number {
+function serializeModelNode(
+    model: Model,
+    serialized: SerializedModel,
+    indexes: Map<Model, number>,
+    options: SerializeModelOptions,
+): number {
     const existingIndex = indexes.get(model);
 
     if (existingIndex !== undefined) {
@@ -103,33 +153,62 @@ function serializeModelNode(model: Model, serialized: SerializedModel, indexes: 
     }
 
     const index = serialized.nodes.length;
-    const rdfPrefixAliases = invaded(model)._rdfPrefixAliases;
+    const invadedModel = invaded(model);
+    const documentUrl = serialized.documentUrl;
+    const sourceDocumentUrl = model.getSourceDocumentUrl();
+    const attributes = model.getAttributes();
+    const computed = serializeComputedAttributes(model, options);
     const node: SerializedModelNode = {
         modelName: model.static().modelName,
-        attributes: model.getAttributes(),
-        exists: model.exists(),
-        documentExists: model.documentExists(),
-        sourceDocumentUrl: model.getSourceDocumentUrl(),
-        legacyTimestamps: invaded(model)._legacyTimestamps,
-        staleRDFProperties: arrayFromNullable(invaded(model)._staleRDFProperties),
-        rdfPrefixAliases: rdfPrefixAliases && {
-            classes: rdfPrefixAliases.classes,
-            properties: Array.from(rdfPrefixAliases.properties),
-        },
-        malformedAttributes: arrayFromNullable(invaded(model)._malformedAttributes),
-        relations: {},
-        computed: serializeComputedAttributes(model),
+        attributes: documentUrl
+            ? mapUrls(model.static(), attributes, (url) => relativeUrl(url, documentUrl))
+            : attributes,
     };
+
+    if (!model.exists()) {
+        node.exists = false;
+    }
+
+    if (!model.documentExists()) {
+        node.documentExists = false;
+    }
+
+    if (sourceDocumentUrl) {
+        node.sourceDocumentUrl = documentUrl ? relativeUrl(sourceDocumentUrl, documentUrl) : sourceDocumentUrl;
+    }
+
+    if (invadedModel._legacyTimestamps) {
+        node.legacyTimestamps = invadedModel._legacyTimestamps;
+    }
+
+    if (invadedModel._staleRDFProperties) {
+        node.staleRDFProperties = Array.from(invadedModel._staleRDFProperties);
+    }
+
+    if (invadedModel._malformedAttributes) {
+        node.malformedAttributes = Array.from(invadedModel._malformedAttributes);
+    }
+
+    if (invadedModel._rdfPrefixAliases) {
+        node.rdfPrefixAliases = {
+            classes: invadedModel._rdfPrefixAliases.classes,
+            properties: Array.from(invadedModel._rdfPrefixAliases.properties),
+        };
+    }
+
+    if (Object.keys(computed).length > 0) {
+        node.computed = computed;
+    }
 
     indexes.set(model, index);
     serialized.nodes.push(node);
 
-    for (const [name, relation] of Object.entries(invaded(model)._relations)) {
+    for (const [name, relation] of Object.entries(invadedModel._relations)) {
         if (!hasRelationState(relation)) {
             continue;
         }
 
-        node.relations[name] = serializeRelation(relation, serialized, indexes);
+        (node.relations ??= {})[name] = serializeRelation(relation, serialized, indexes, options);
     }
 
     return index;
@@ -139,9 +218,10 @@ function serializeRelation(
     relation: Relation,
     serialized: SerializedModel,
     indexes: Map<Model, number>,
+    options: SerializeModelOptions,
 ): SerializedRelation {
     const serializedRelation: SerializedRelation = { documentModelsLoaded: relation.documentModelsLoaded };
-    const serializeRelatedModel = (model: Model) => serializeModelNode(model, serialized, indexes);
+    const serializeRelatedModel = (model: Model) => serializeModelNode(model, serialized, indexes, options);
     const serializeOptionalModel = (model?: Model | null) => (model ? serializeRelatedModel(model) : undefined);
     const serializeOptionalModels = (models?: Model[]) => models?.map(serializeRelatedModel);
 
@@ -174,6 +254,14 @@ function requireHydratedModel(models: Model[], index: number): Model {
     return required(models[index], `Serialized model with index ${index} is missing`);
 }
 
+// Related models are restored without using the setter because it also updates inverse relations, and those are
+// restored from their own serialized state.
+function restoreRelated(relation: Relation, related: Model | Model[] | null | undefined): void {
+    invade(relation, ['_related'])._related = Array.isArray(related)
+        ? related.map(canonicalModel)
+        : related && canonicalModel(related);
+}
+
 function hydrateRelation(relation: Relation, serialized: SerializedRelation, models: Model[]): void {
     const hydrateOptionalModel = (index?: number) =>
         index === undefined ? undefined : requireHydratedModel(models, index);
@@ -182,15 +270,17 @@ function hydrateRelation(relation: Relation, serialized: SerializedRelation, mod
 
     if (isSingleModelRelation(relation)) {
         relation[NEW_MODEL] = undefined;
-        relation.related =
-            typeof related === 'number' ? requireHydratedModel(models, related) : nullOrUndefined(related);
+        restoreRelated(
+            relation,
+            typeof related === 'number' ? requireHydratedModel(models, related) : nullOrUndefined(related),
+        );
         relation[MODEL_IN_SAME_DOCUMENT] = hydrateOptionalModel(serialized.modelInSameDocument);
         relation[MODEL_IN_OTHER_DOCUMENT_ID] = serialized.modelInOtherDocumentId;
     }
 
     if (isMultiModelRelation(relation)) {
         relation[NEW_MODELS] = undefined;
-        relation.related = isArray(related) ? hydrateOptionalModels(related) : nullOrUndefined(related);
+        restoreRelated(relation, isArray(related) ? hydrateOptionalModels(related) : nullOrUndefined(related));
         relation[MODELS_IN_SAME_DOCUMENT] = hydrateOptionalModels(serialized.modelsInSameDocument);
         relation[MODELS_IN_OTHER_DOCUMENT_IDS] = serialized.modelsInOtherDocumentIds;
     }
@@ -198,36 +288,119 @@ function hydrateRelation(relation: Relation, serialized: SerializedRelation, mod
     relation.documentModelsLoaded = serialized.documentModelsLoaded;
 }
 
-export function serializeModel(model: Model): SerializedModel {
-    const serialized: SerializedModel = { nodes: [] };
+function describeFieldType(type: SomeType): string {
+    if (type instanceof ZodArray) {
+        return `array(${describeFieldType(type.def.element)})`;
+    }
 
-    serializeModelNode(model, serialized, new Map());
+    const innerType = unwrapType(type);
+
+    return innerType ? `${type._zod.def.type}(${describeFieldType(innerType)})` : type._zod.def.type;
+}
+
+function describeSchema(modelClass: ModelConstructor): unknown {
+    const schema = getSchema(modelClass);
+
+    return [
+        modelClass.modelName,
+        schema.rdfClasses.match,
+        schema.rdfClasses.classes.map((rdfClass) => rdfClass.value),
+        Object.entries(schema.fields.def.shape).map(([field, definition]) => [
+            field,
+            describeFieldType(definition),
+            (schema.rdfFieldProperties[field] ?? []).map((property) => property.value),
+        ]),
+        Object.entries(schema.relations).map(([name, relation]) => [
+            name,
+            relation.relationClass.name,
+            relation.relatedModelName,
+            relation.options,
+        ]),
+        Object.entries(schema.computed).map(([name, computed]) => [name, computed.invalidationStrategy]),
+    ];
+}
+
+export interface SerializedRelation {
+    related?: number | number[] | null;
+    documentModelsLoaded: boolean;
+    modelInSameDocument?: number;
+    modelInOtherDocumentId?: string;
+    modelsInSameDocument?: number[];
+    modelsInOtherDocumentIds?: string[];
+}
+
+export interface SerializeModelOptions {
+    documentSnapshot?: boolean;
+}
+
+export interface SerializedModelNode {
+    modelName: string;
+    attributes: Record<string, unknown>;
+    exists?: boolean;
+    documentExists?: boolean;
+    sourceDocumentUrl?: string | null;
+    legacyTimestamps?: LegacyTimestamps | null;
+    relations?: Record<string, SerializedRelation>;
+    computed?: Record<string, unknown>;
+    staleRDFProperties?: string[] | null;
+    rdfPrefixAliases?: { classes: boolean; properties: string[] } | null;
+    malformedAttributes?: string[] | null;
+}
+
+export interface SerializedModel {
+    documentUrl?: string;
+    nodes: SerializedModelNode[];
+}
+
+export function getModelSnapshotKey(modelClass: ModelConstructor): string {
+    const description = JSON.stringify(getRelatedClasses(modelClass).map(describeSchema));
+    let hash = 5381;
+
+    for (let i = 0; i < description.length; i++) {
+        hash = ((hash << 5) + hash + description.charCodeAt(i)) | 0;
+    }
+
+    return `models:${modelClass.modelName}:${(hash >>> 0).toString(36)}`;
+}
+
+export function serializeModel(model: Model, options: SerializeModelOptions = {}): SerializedModel {
+    const documentUrl = options.documentSnapshot ? (model.getSourceDocumentUrl() ?? model.getDocumentUrl()) : null;
+    const serialized: SerializedModel = documentUrl ? { documentUrl, nodes: [] } : { nodes: [] };
+
+    serializeModelNode(model, serialized, new Map(), options);
 
     return serialized;
 }
 
 export async function hydrateModel(serialized: SerializedModel): Promise<Model> {
+    const documentUrl = serialized.documentUrl;
     const models = serialized.nodes.map((node) => {
         const modelClass = requireBootedModel(node.modelName);
+        const attributes = documentUrl
+            ? mapUrls(modelClass, node.attributes, (url) => absoluteUrl(url, documentUrl))
+            : node.attributes;
 
-        return modelClass.hydrating(() => modelClass.newInstance(node.attributes, { exists: node.exists }));
+        return modelClass.hydrating(() => modelClass.newInstance(attributes, { exists: node.exists ?? true }));
     });
 
     serialized.nodes.forEach((node, index) => {
         const model = requireHydratedModel(models, index);
 
-        for (const [name, serializedRelation] of Object.entries(node.relations)) {
+        for (const [name, serializedRelation] of Object.entries(node.relations ?? {})) {
             hydrateRelation(model.getRelation(name), serializedRelation, models);
         }
     });
 
     serialized.nodes.forEach((node, index) => {
         const model = requireHydratedModel(models, index);
+        const sourceDocumentUrl = node.sourceDocumentUrl ?? null;
 
-        model.setDocumentExists(node.documentExists);
-        model.setSourceDocumentUrl(node.sourceDocumentUrl);
-        invaded(model)._legacyTimestamps = node.legacyTimestamps;
-        invaded(model)._staleRDFProperties = node.staleRDFProperties && new Set(node.staleRDFProperties);
+        model.setDocumentExists(node.documentExists ?? true);
+        model.setSourceDocumentUrl(
+            documentUrl && sourceDocumentUrl !== null ? absoluteUrl(sourceDocumentUrl, documentUrl) : sourceDocumentUrl,
+        );
+        invaded(model)._legacyTimestamps = node.legacyTimestamps ?? null;
+        invaded(model)._staleRDFProperties = node.staleRDFProperties ? new Set(node.staleRDFProperties) : null;
         invaded(model)._malformedAttributes = node.malformedAttributes ? new Set(node.malformedAttributes) : null;
         invaded(model)._rdfPrefixAliases = node.rdfPrefixAliases
             ? {
@@ -236,7 +409,7 @@ export async function hydrateModel(serialized: SerializedModel): Promise<Model> 
               }
             : null;
 
-        for (const [name, value] of Object.entries(node.computed)) {
+        for (const [name, value] of Object.entries(node.computed ?? {})) {
             model.getComputedAttribute(name).setValue(value);
         }
     });

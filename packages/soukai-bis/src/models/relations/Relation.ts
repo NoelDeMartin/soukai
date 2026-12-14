@@ -9,6 +9,7 @@ import { isUsingSameDocument } from 'soukai-bis/models/concerns/rdf';
 import { emitModelInstanceEvent } from 'soukai-bis/models/events';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
+import type { Schema } from 'soukai-bis/models/schema';
 import type { GetModelInput, ModelConstructor, ModelsCache } from 'soukai-bis/models/types';
 import { buildModelsCache, isModelClass, isModelClassOrSubclass } from 'soukai-bis/models/utils';
 
@@ -94,6 +95,7 @@ export default abstract class Relation<
     public onDelete: OnDeleteAction | null = null;
     public documentModelsLoaded: boolean = false;
     protected _related: Nullable<Related | Related[]> = undefined;
+    private inverseRelationNames = new WeakMap<Schema, string[]>();
 
     public constructor(parent: Parent, relatedClass: RelatedClass, options: RelationOptions = {}) {
         this.name = options.name ?? null;
@@ -335,11 +337,23 @@ export default abstract class Relation<
         this[DETACHED_MODELS] = this[DETACHED_MODELS].filter((detachedModel) => detachedModel !== model);
     }
 
-    protected clearInverseRelations(model: Related): void {
-        for (const relationName of Object.keys(getSchema(this.relatedClass).relations)) {
-            const relationInstance = model.getRelation(relationName);
+    protected getInverseRelations(model: Related): Relation[] {
+        const schema = getSchema(model.static());
+        const names =
+            this.inverseRelationNames.get(schema) ??
+            tap(
+                Object.keys(getSchema(this.relatedClass).relations).filter((relationName) =>
+                    model.getRelation(relationName).isInverseOf(this as Relation),
+                ),
+                (relationNames) => this.inverseRelationNames.set(schema, relationNames),
+            );
 
-            if (!relationInstance.isInverseOf(this as Relation) || !relationInstance.loaded) {
+        return names.map((relationName) => model.getRelation(relationName));
+    }
+
+    protected clearInverseRelations(model: Related): void {
+        for (const relationInstance of this.getInverseRelations(model)) {
+            if (!relationInstance.loaded) {
                 continue;
             }
 
@@ -368,13 +382,7 @@ export default abstract class Relation<
     }
 
     protected setInverseRelations(model: Related): void {
-        for (const relationName of Object.keys(getSchema(this.relatedClass).relations)) {
-            const relationInstance = model.getRelation(relationName);
-
-            if (!relationInstance.isInverseOf(this as Relation)) {
-                continue;
-            }
-
+        for (const relationInstance of this.getInverseRelations(model)) {
             relationInstance.setForeignAttributes(this.parent);
 
             if (isSingleModelRelation(relationInstance)) {

@@ -13,6 +13,20 @@ import {
 import type { ZodType, output } from 'zod';
 import type { SomeType } from 'zod/v4/core';
 
+const deepMetaCache = new WeakMap<ZodType, Partial<Record<keyof SoukaiZodMeta, unknown>>>();
+
+function resolveDeepMeta<T extends keyof SoukaiZodMeta>(type: ZodType, key: T): SoukaiZodMeta[T] | undefined {
+    const meta = type.meta();
+
+    if (meta && key in meta) {
+        return meta[key];
+    }
+
+    const innerType = unwrapType(type);
+
+    return innerType ? deepMeta(innerType as ZodType, key) : undefined;
+}
+
 export interface SoukaiZodMeta {
     rdfSlug?: boolean;
     rdfContainerSlug?: ContainerSlugOptions;
@@ -51,15 +65,18 @@ export function unwrapType(type: SomeType): SomeType | null {
 }
 
 export function deepMeta<T extends keyof SoukaiZodMeta>(type: ZodType, key: T): SoukaiZodMeta[T] | undefined {
-    const meta = type.meta();
+    const cache = deepMetaCache.get(type) ?? {};
 
-    if (meta && key in meta) {
-        return meta[key];
+    if (key in cache) {
+        return cache[key] as SoukaiZodMeta[T] | undefined;
     }
 
-    const innerType = unwrapType(type);
+    const value = resolveDeepMeta(type, key);
 
-    return innerType ? deepMeta(innerType as ZodType, key) : undefined;
+    cache[key] = value;
+    deepMetaCache.set(type, cache);
+
+    return value;
 }
 
 export function rdfCast<T extends ZodType>(type: T): RDFCastOptions | undefined;

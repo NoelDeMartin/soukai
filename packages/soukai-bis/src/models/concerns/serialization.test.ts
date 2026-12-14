@@ -3,8 +3,10 @@ import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
 import { clearCache } from 'soukai-bis/models/computed-attributes/helpers';
 import Metadata from 'soukai-bis/models/crdts/Metadata';
 import { NEW_MODEL } from 'soukai-bis/models/relations/utils/internals';
+import { getModelSnapshotKey } from 'soukai-bis/models/serialization';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import Post from 'soukai-bis/testing/stubs/Post';
+import Show from 'soukai-bis/testing/stubs/Show';
 import User from 'soukai-bis/testing/stubs/User';
 import WatchAction from 'soukai-bis/testing/stubs/WatchAction';
 import { describe, expect, it } from 'vite-plus/test';
@@ -40,6 +42,66 @@ describe('Models serialization', () => {
         expect(hydratedMovie.action?.url).toEqual(freshMovie.action?.url);
         expect(hydratedMovie.action?.startTime).toEqual(new Date('2026-01-01T10:00:00Z'));
         expect(hydratedMovie.action?.movie).toBe(hydratedMovie);
+    });
+
+    it('hydrates document snapshots', async () => {
+        // Arrange
+        const movie = new Movie({ title: 'Spirited Away' });
+
+        movie.relatedAction.attach({ startTime: new Date('2026-01-01T10:00:00Z') });
+
+        await movie.save();
+
+        const freshMovie = await Movie.findOrFail(movie.requireUrl());
+
+        // Act
+        const snapshot = freshMovie.serialize({ documentSnapshot: true });
+        const hydratedMovie = await Movie.hydrate(structuredClone(snapshot));
+
+        // Assert
+        expect(snapshot.documentUrl).toEqual(freshMovie.requireDocumentUrl());
+        expect(snapshot.nodes[0]?.attributes.url).toEqual(movie.url?.slice(snapshot.documentUrl?.length));
+        expect(hydratedMovie.url).toEqual(movie.url);
+        expect(hydratedMovie.getSourceDocumentUrl()).toEqual(freshMovie.getSourceDocumentUrl());
+        expect(hydratedMovie.metadata?.url).toEqual(freshMovie.metadata?.url);
+        expect(hydratedMovie.metadata?.resourceUrl).toEqual(movie.url);
+        expect(hydratedMovie.action?.url).toEqual(freshMovie.action?.url);
+        expect(hydratedMovie.action?.getAttributes()).toEqual(freshMovie.action?.getAttributes());
+        expect(hydratedMovie.action?.movie).toBe(hydratedMovie);
+        expect(hydratedMovie.isDirty()).toBe(false);
+    });
+
+    it('changes snapshot keys when schemas change', () => {
+        // Arrange
+        const key = getModelSnapshotKey(Movie);
+        const relation = Movie.getRelation('action');
+        const autoload = relation.options.autoload;
+
+        // Act
+        relation.options.autoload = !(autoload ?? true);
+
+        const modifiedKey = getModelSnapshotKey(Movie);
+
+        relation.options.autoload = autoload;
+
+        // Assert
+        expect(modifiedKey).not.toEqual(key);
+        expect(getModelSnapshotKey(Movie)).toEqual(key);
+    });
+
+    it('excludes container-invalidated computed attributes from document snapshots', async () => {
+        // Arrange
+        const show = await Show.create({ name: 'Breaking Bad' });
+
+        await show.loadRelation('seasons');
+
+        // Act
+        const serialized = show.serialize();
+        const snapshot = show.serialize({ documentSnapshot: true });
+
+        // Assert
+        expect(serialized.nodes[0]?.computed).toEqual({ pendingEpisodeDates: [] });
+        expect(snapshot.nodes[0]?.computed).toBeUndefined();
     });
 
     it('updates hydrated models', async () => {

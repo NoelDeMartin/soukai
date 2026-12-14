@@ -17,6 +17,8 @@ import type { ZodType } from 'zod';
 import { ZodArray, ZodBoolean, ZodDate, ZodNumber, ZodURL } from 'zod';
 import type { SomeType } from 'zod/v4/core';
 
+const finalTypesCache = new WeakMap<SomeType, SomeType>();
+
 function isRDFTerm(value: unknown): value is Quad_Object {
     return value instanceof RDFNamedNode || value instanceof RDFLiteral;
 }
@@ -176,7 +178,16 @@ export function castToRDF(value: unknown, definition: SomeType): Quad_Object[] {
 }
 
 export function getFinalType(type: SomeType): SomeType {
-    const innerType = unwrapType(type);
+    const cachedType = finalTypesCache.get(type);
 
-    return innerType ? getFinalType(innerType) : type;
+    if (cachedType) {
+        return cachedType;
+    }
+
+    const innerType = unwrapType(type);
+    const finalType = innerType ? getFinalType(innerType) : type;
+
+    finalTypesCache.set(type, finalType);
+
+    return finalType;
 }

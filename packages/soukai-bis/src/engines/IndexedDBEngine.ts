@@ -5,7 +5,7 @@ import {
     arrayChunk,
     arrayUnique,
     deepEquals,
-    fail,
+    isInstanceOf,
     isTruthy,
     objectEntries,
     objectFromEntries,
@@ -27,6 +27,7 @@ import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import type {
     LocalDocument,
     LocalDocumentChanges,
+    LocalDocumentSnapshot,
     SoukaiIndexedDBSchema,
 } from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import { requireSafeContainerUrl } from 'soukai-bis/lib/internals/urls';
@@ -43,10 +44,27 @@ import type {
 } from './LocalEngine';
 import type EngineOperation from './operations/EngineOperation';
 
+const DOCUMENTS_TRANSACTION_STORES = [
+    'documents',
+    'containers',
+    'localChanges',
+    'files',
+    'fileContents',
+    'snapshots',
+    'documentRevisions',
+] as const;
+
+type DocumentsTransaction<TMode extends IDBTransactionMode = 'readwrite'> = IDBPTransaction<
+    SoukaiIndexedDBSchema,
+    typeof DOCUMENTS_TRANSACTION_STORES,
+    TMode
+>;
+
 export default class IndexedDBEngine extends LocalEngine {
     public static readonly engineName = 'IndexedDBEngine';
 
     private containersIndexCache: PromisedValue<ContainersIndex> | null = null;
+    private documentRevisions = new WeakMap<SolidDocument, number>();
     private removeIndexedDBListener: (() => void) | null = null;
 
     public async createDocument(
@@ -72,6 +90,7 @@ export default class IndexedDBEngine extends LocalEngine {
                     lastModifiedAt: options?.lastModifiedAt,
                     status: this.getDocumentStatus(url, quads),
                 });
+                await this.touchDocument(transaction, url);
 
                 if (url.endsWith('/')) {
                     await transaction.objectStore('containers').put({ url });
@@ -102,15 +121,25 @@ export default class IndexedDBEngine extends LocalEngine {
             throw new DocumentNotFoundError(url);
         }
 
-        const localDocument = await this.withDocumentsTransaction(containerUrl, 'readonly', (transaction) =>
-            transaction.objectStore('documents').get(url),
+        const { localDocument, revision } = await this.withDocumentsTransaction(
+            containerUrl,
+            'readonly',
+            async (transaction) => ({
+                localDocument: await transaction.objectStore('documents').get(url),
+                revision: await transaction.objectStore('documentRevisions').get(url),
+            }),
         );
+        const document =
+            localDocument &&
+            this.toReadableDocument(url, parseIDBQuads(localDocument.resources), localDocument.status, options);
 
-        return (
-            (localDocument &&
-                this.toReadableDocument(url, parseIDBQuads(localDocument.resources), localDocument.status, options)) ??
-            fail<SolidDocument>(DocumentNotFoundError, url)
-        );
+        if (!document) {
+            throw new DocumentNotFoundError(url);
+        }
+
+        this.documentRevisions.set(document, revision?.revision ?? 0);
+
+        return document;
     }
 
     public async updateDocument(
@@ -156,6 +185,8 @@ export default class IndexedDBEngine extends LocalEngine {
 
                 const quads = this.applyOperations(parseIDBQuads(document.resources), updateOperations);
 
+                await this.touchDocument(transaction, url);
+
                 await documentsStore.put({
                     url,
                     containerUrl,
@@ -177,15 +208,14 @@ export default class IndexedDBEngine extends LocalEngine {
         const containerMatches = this.containerMatcher(containerUrls);
 
         const connection = await SoukaiIndexedDB.connect();
-        const transaction = connection.transaction(
-            ['containers', 'documents', 'localChanges', 'files', 'fileContents'],
-            'readwrite',
-        );
+        const transaction = connection.transaction(DOCUMENTS_TRANSACTION_STORES, 'readwrite');
         const containersStore = transaction.objectStore('containers');
         const documentsStore = transaction.objectStore('documents');
         const localChangesStore = transaction.objectStore('localChanges');
         const filesStore = transaction.objectStore('files');
         const fileContentsStore = transaction.objectStore('fileContents');
+        const snapshotsStore = transaction.objectStore('snapshots');
+        const revisionsStore = transaction.objectStore('documentRevisions');
         const containersMetadata = await containersStore.getAll();
         let localChangesUpdated = false;
 
@@ -202,6 +232,11 @@ export default class IndexedDBEngine extends LocalEngine {
 
             for (const key of documentKeys) {
                 await documentsStore.delete(key);
+                await revisionsStore.delete(key);
+            }
+
+            for (const key of await snapshotsStore.index('containerUrl').getAllKeys(containerMetadata.url)) {
+                await snapshotsStore.delete(key);
             }
 
             const fileKeys = await filesStore.index('containerUrl').getAllKeys(containerMetadata.url);
@@ -252,6 +287,7 @@ export default class IndexedDBEngine extends LocalEngine {
 
             await documentsStore.delete(url);
             await localChangesStore.delete(url);
+            await this.touchDocument(transaction, url);
 
             return hadLocalChanges ? 'deleted-with-local-changes' : 'deleted';
         });
@@ -367,6 +403,79 @@ export default class IndexedDBEngine extends LocalEngine {
         for (const urls of arrayChunk(documentUrls, batchSize)) {
             yield this.readDocumentsByUrl(urls);
         }
+    }
+
+    public async readSnapshots(
+        key: string,
+        containerUrl: string,
+        options: { deep?: boolean; depth?: number } = {},
+    ): Promise<{ snapshots: Record<string, unknown>; missingDocumentUrls: string[] }> {
+        const [documentUrls, records] = await Promise.all([
+            this.getContainerDocumentUrls(containerUrl, options).catch((error) => {
+                if (!isInstanceOf(error, DocumentNotFoundError)) {
+                    throw error;
+                }
+
+                return null;
+            }),
+            this.readSnapshotRecords(key, containerUrl, options),
+        ]);
+
+        if (!documentUrls) {
+            return { snapshots: {}, missingDocumentUrls: [] };
+        }
+
+        const documentUrlsSet = new Set(documentUrls);
+        const snapshots: Record<string, unknown> = {};
+
+        for (const record of records) {
+            if (documentUrlsSet.has(record.documentUrl)) {
+                snapshots[record.documentUrl] = record.data;
+            }
+        }
+
+        return {
+            snapshots,
+            missingDocumentUrls: documentUrls.filter((url) => !url.endsWith('/') && !(url in snapshots)),
+        };
+    }
+
+    public async clearSnapshots(): Promise<void> {
+        const connection = await SoukaiIndexedDB.connect();
+
+        await connection.clear('snapshots');
+    }
+
+    public async writeSnapshots(key: string, snapshots: { document: SolidDocument; data: unknown }[]): Promise<void> {
+        const connection = await SoukaiIndexedDB.connect();
+        const transaction = connection.transaction(['documentRevisions', 'snapshots'], 'readwrite');
+        const revisionsStore = transaction.objectStore('documentRevisions');
+        const snapshotsStore = transaction.objectStore('snapshots');
+
+        await Promise.all(
+            snapshots.map(async ({ document, data }) => {
+                const revision = this.documentRevisions.get(document);
+
+                if (revision === undefined) {
+                    return;
+                }
+
+                const currentRevision = (await revisionsStore.get(document.url))?.revision ?? 0;
+
+                if (currentRevision !== revision) {
+                    return;
+                }
+
+                await snapshotsStore.put({
+                    key,
+                    documentUrl: document.url,
+                    containerUrl: requireSafeContainerUrl(document.url),
+                    data,
+                });
+            }),
+        );
+
+        await transaction.done;
     }
 
     public async getContainerUrls(options: { from?: string; deep?: boolean; depth?: number } = {}): Promise<string[]> {
@@ -515,15 +624,29 @@ export default class IndexedDBEngine extends LocalEngine {
                     return;
                 }
 
-                const idbDocumentsMap = await this.withDocumentsTransaction(
+                const { idbDocumentsMap, revisionsMap } = await this.withDocumentsTransaction(
                     containerUrl,
                     'readonly',
                     async (transaction) => {
-                        const idbDocuments = await Promise.all(
-                            containerDocumentUrls.map((url) => transaction.objectStore('documents').get(url)),
-                        );
+                        const [idbDocuments, revisions] = await Promise.all([
+                            Promise.all(
+                                containerDocumentUrls.map((url) => transaction.objectStore('documents').get(url)),
+                            ),
+                            Promise.all(
+                                containerDocumentUrls.map((url) =>
+                                    transaction.objectStore('documentRevisions').get(url),
+                                ),
+                            ),
+                        ]);
 
-                        return Object.fromEntries(idbDocuments.filter(isTruthy).map((result) => [result.url, result]));
+                        return {
+                            idbDocumentsMap: Object.fromEntries(
+                                idbDocuments.filter(isTruthy).map((result) => [result.url, result]),
+                            ),
+                            revisionsMap: Object.fromEntries(
+                                revisions.filter(isTruthy).map((result) => [result.url, result.revision]),
+                            ),
+                        };
                     },
                 );
 
@@ -542,6 +665,7 @@ export default class IndexedDBEngine extends LocalEngine {
                         continue;
                     }
 
+                    this.documentRevisions.set(document, revisionsMap[url] ?? 0);
                     documents[url] = document;
                 }
             }),
@@ -563,9 +687,10 @@ export default class IndexedDBEngine extends LocalEngine {
             throw new DocumentNotFoundError(containerUrl);
         }
 
-        const { documents, containerUrls } = await this.queryContainerDocuments(containerUrl, options, {
+        const { documents, containerUrls, revisions } = await this.queryContainerDocuments(containerUrl, options, {
             root: (store) => store.get(containerUrl),
             children: (index, query) => index.getAll(query),
+            getUrl: (document) => document.url,
         });
         const documentsByUrl = new Map<string, LocalDocument>();
         const documentsByContainer = new Map<string, LocalDocument[]>();
@@ -592,6 +717,7 @@ export default class IndexedDBEngine extends LocalEngine {
             documentsByUrl,
             documentsByContainer,
             containersIndex,
+            revisions,
         });
     }
 
@@ -618,30 +744,56 @@ export default class IndexedDBEngine extends LocalEngine {
         containerUrl: string,
         options: { deep?: boolean; depth?: number },
         queries: {
-            root(store: IDBPObjectStore<SoukaiIndexedDBSchema, ['documents'], 'documents'>): Promise<T | undefined>;
+            root(
+                store: IDBPObjectStore<SoukaiIndexedDBSchema, readonly ['documents', 'documentRevisions'], 'documents'>,
+            ): Promise<T | undefined>;
             children(
-                index: IDBPIndex<SoukaiIndexedDBSchema, ['documents'], 'documents', 'containerUrl'>,
+                index: IDBPIndex<
+                    SoukaiIndexedDBSchema,
+                    readonly ['documents', 'documentRevisions'],
+                    'documents',
+                    'containerUrl'
+                >,
                 query: string | IDBKeyRange,
             ): Promise<T[]>;
+            getUrl?: (document: T) => string;
         },
-    ): Promise<{ documents: T[]; containerUrls: Set<string> }> {
+    ): Promise<{ documents: T[]; containerUrls: Set<string>; revisions: Map<string, number> }> {
         const containerUrls = new Set(await this.getContainerUrls({ from: containerUrl, ...options }));
         const connection = await SoukaiIndexedDB.connect();
-        const transaction = connection.transaction('documents', 'readonly');
-        const index = transaction.store.index('containerUrl');
-        const rootDocument = await queries.root(transaction.store);
+        const transaction = connection.transaction(['documents', 'documentRevisions'] as const, 'readonly');
+        const documentsStore = transaction.objectStore('documents');
+        const index = documentsStore.index('containerUrl');
+        const rootDocument = await queries.root(documentsStore);
         const childDocuments =
             options.deep === true
                 ? await queries.children(index, IDBKeyRange.bound(containerUrl, containerUrl + '\uffff'))
                 : await Promise.all(Array.from(containerUrls).map((url) => queries.children(index, url))).then(
                       (results) => results.flat(),
                   );
+        const documents = childDocuments.concat(rootDocument ? [rootDocument] : []);
+        const revisions = new Map<string, number>();
+
+        if (queries.getUrl) {
+            const getUrl = queries.getUrl;
+            const revisionsStore = transaction.objectStore('documentRevisions');
+            const revisionRecords = await Promise.all(
+                documents.map((document) => revisionsStore.get(getUrl(document))),
+            );
+
+            for (const record of revisionRecords) {
+                if (record) {
+                    revisions.set(record.url, record.revision);
+                }
+            }
+        }
 
         await transaction.done;
 
         return {
-            documents: childDocuments.concat(rootDocument ? [rootDocument] : []),
+            documents,
             containerUrls,
+            revisions,
         };
     }
 
@@ -678,11 +830,13 @@ export default class IndexedDBEngine extends LocalEngine {
         documentsByUrl,
         documentsByContainer,
         containersIndex,
+        revisions,
     }: {
         containerUrls: Set<string>;
         documentsByUrl: Map<string, LocalDocument>;
         documentsByContainer: Map<string, LocalDocument[]>;
         containersIndex: ContainersIndex;
+        revisions: Map<string, number>;
     }): Promise<Record<string, SolidDocument>> {
         const connection = await SoukaiIndexedDB.connect();
         const containerFiles = new Map(
@@ -716,7 +870,11 @@ export default class IndexedDBEngine extends LocalEngine {
 
         const nonContainerDocuments = Array.from(documentsByUrl.values())
             .filter((localDocument) => !localDocument.url.endsWith('/'))
-            .map((localDocument) => new SolidDocument(localDocument.url, parseIDBQuads(localDocument.resources)));
+            .map((localDocument) =>
+                tap(new SolidDocument(localDocument.url, parseIDBQuads(localDocument.resources)), (document) => {
+                    this.documentRevisions.set(document, revisions.get(localDocument.url) ?? 0);
+                }),
+            );
 
         return objectFromEntries(
             containerDocuments.concat(nonContainerDocuments).map((document) => [document.url, document]),
@@ -772,6 +930,31 @@ export default class IndexedDBEngine extends LocalEngine {
         return new SolidDocument(url, localDocument ? parseIDBQuads(localDocument.resources) : defaultQuads);
     }
 
+    private async readSnapshotRecords(
+        key: string,
+        containerUrl: string,
+        options: { deep?: boolean; depth?: number },
+    ): Promise<LocalDocumentSnapshot[]> {
+        const containerUrls = await this.getContainerUrls({ from: containerUrl, ...options });
+        const connection = await SoukaiIndexedDB.connect();
+        const index = connection.transaction('snapshots', 'readonly').store.index('keyContainerUrl');
+        const records = await Promise.all(containerUrls.map((url) => index.getAll([key, url])));
+
+        return records.flat();
+    }
+
+    private async touchDocument(transaction: DocumentsTransaction, url: string): Promise<void> {
+        const revisionsStore = transaction.objectStore('documentRevisions');
+        const snapshotsStore = transaction.objectStore('snapshots');
+        const revision = (await revisionsStore.get(url))?.revision ?? 0;
+
+        await revisionsStore.put({ url, revision: revision + 1 });
+
+        for (const key of await snapshotsStore.index('documentUrl').getAllKeys(url)) {
+            await snapshotsStore.delete(key);
+        }
+    }
+
     private async getEmptyDocumentUrls(): Promise<Set<string>> {
         const connection = await SoukaiIndexedDB.connect();
 
@@ -783,11 +966,7 @@ export default class IndexedDBEngine extends LocalEngine {
     }
 
     private async writeLocalChanges(
-        transaction: IDBPTransaction<
-            SoukaiIndexedDBSchema,
-            readonly ['documents', 'containers', 'localChanges', 'files', 'fileContents'],
-            'readwrite'
-        >,
+        transaction: DocumentsTransaction,
         documentUrl: string,
         containerUrl: string,
         update?: Nullable<LocalChangesUpdate>,
@@ -829,13 +1008,7 @@ export default class IndexedDBEngine extends LocalEngine {
     private async withDocumentsTransaction<TResult, TMode extends IDBTransactionMode>(
         containerUrl: string,
         mode: TMode,
-        operation: (
-            transaction: IDBPTransaction<
-                SoukaiIndexedDBSchema,
-                readonly ['documents', 'containers', 'localChanges', 'files', 'fileContents'],
-                TMode
-            >,
-        ) => Promise<TResult>,
+        operation: (transaction: DocumentsTransaction<TMode>) => Promise<TResult>,
     ): Promise<TResult> {
         const containerExists = await this.containerExists(containerUrl);
 
@@ -853,10 +1026,7 @@ export default class IndexedDBEngine extends LocalEngine {
         }
 
         const connection = await SoukaiIndexedDB.connect();
-        const transaction = connection.transaction(
-            ['documents', 'containers', 'localChanges', 'files', 'fileContents'] as const,
-            mode,
-        );
+        const transaction = connection.transaction(DOCUMENTS_TRANSACTION_STORES, mode);
 
         const result = await operation(transaction);
 
