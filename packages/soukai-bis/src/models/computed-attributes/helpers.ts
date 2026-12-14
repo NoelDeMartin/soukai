@@ -1,4 +1,4 @@
-import RelationNotLoaded from 'soukai-bis/errors/RelationNotLoaded';
+import RelationNotLoadedError from 'soukai-bis/errors/RelationNotLoadedError';
 import type Model from 'soukai-bis/models/Model';
 
 import ComputedAttributesCache from './ComputedAttributesCache';
@@ -12,7 +12,7 @@ export function loaded<TModel extends Model, TRelation extends string & keyof TM
     relation: TRelation,
 ): NonNullable<TModel[TRelation]> extends Array<infer TItem> ? TItem[] : NonNullable<TModel[TRelation]> | null {
     if (!model.isRelationLoaded(relation)) {
-        throw new RelationNotLoaded(model, relation);
+        throw new RelationNotLoadedError(model, relation);
     }
 
     return model[relation] as TModel[TRelation] extends (infer TItem)[]

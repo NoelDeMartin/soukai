@@ -1,4 +1,5 @@
 import { RDFNamedNode } from '@noeldemartin/solid-utils';
+import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { isBooted } from 'soukai-bis/models/concerns/boot';
 import { getSchema } from 'soukai-bis/models/internals/model';
@@ -20,7 +21,7 @@ export function updateModelSchema(modelClass: ModelConstructor, overrides: Schem
             continue;
         }
 
-        throw new SoukaiError(`Can't combine schemas, ${property} should be the same.`);
+        throw new InvalidModelDefinitionError(`Can't combine schemas, ${property} should be the same.`);
     }
 
     for (const relation of Object.keys(overrides.relations)) {
@@ -28,7 +29,7 @@ export function updateModelSchema(modelClass: ModelConstructor, overrides: Schem
             continue;
         }
 
-        throw new SoukaiError(`Can't combine schemas, cannot add new relation '${relation}'.`);
+        throw new InvalidModelDefinitionError(`Can't combine schemas, cannot add new relation '${relation}'.`);
     }
 
     return {

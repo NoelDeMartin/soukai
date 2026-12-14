@@ -183,7 +183,7 @@ movie.getSourceDocumentUrl(); // https://alice.example.org/movies/horror
 movie.isInAuthoritativeDocument(); // false
 ```
 
-For now, models in non-authoritative documents are read-only. Saving, deleting, or reading and updating permissions will throw a `NonAuthoritativeDocument` error.
+For now, models in non-authoritative documents are read-only. Saving, deleting, or reading and updating permissions will throw a `NonAuthoritativeDocumentError`.
 
 ## Deleting models
 

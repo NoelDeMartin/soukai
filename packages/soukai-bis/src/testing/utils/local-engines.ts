@@ -2,8 +2,8 @@ import { RDFNamedNode, expandIRI } from '@noeldemartin/solid-utils';
 import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import { fileLocalChanges } from 'soukai-bis/engines/local-changes';
 import type LocalEngine from 'soukai-bis/engines/LocalEngine';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
-import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
+import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
 import { LDP_CONTAINS_PREDICATE, RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import { beforeEach, expect, it, vi } from 'vite-plus/test';
 
@@ -74,7 +74,7 @@ export function defineLocalEngineFileTests(getEngine: () => LocalEngine): void {
         await engine.createFile(fileUrl, new Blob(['first']));
 
         // Act & Assert
-        await expect(engine.createFile(fileUrl, new Blob(['second']))).rejects.toThrow(FileAlreadyExists);
+        await expect(engine.createFile(fileUrl, new Blob(['second']))).rejects.toThrow(FileAlreadyExistsError);
         expect(await (await engine.readFile(fileUrl)).text()).toEqual('first');
     });
 
@@ -135,7 +135,7 @@ export function defineLocalEngineFileTests(getEngine: () => LocalEngine): void {
         expect(await engine.getDocumentLocalChanges(fileUrl)).toEqual({
             resources: { [fileUrl]: { deletedAt: new Date() } },
         });
-        await expect(engine.readFile(fileUrl)).rejects.toThrow(DocumentNotFound);
+        await expect(engine.readFile(fileUrl)).rejects.toThrow(FileNotFoundError);
         expect(container.statements(new RDFNamedNode(containerUrl), LDP_CONTAINS_PREDICATE)).toHaveLength(0);
     });
 

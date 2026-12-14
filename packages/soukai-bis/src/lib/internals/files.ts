@@ -5,7 +5,7 @@ import { fileLocalChanges } from 'soukai-bis/engines/local-changes';
 import type LocalEngine from 'soukai-bis/engines/LocalEngine';
 import { requireEngine } from 'soukai-bis/engines/state';
 import { isLocalEngine } from 'soukai-bis/engines/utils';
-import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
+import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { requireSafeContainerUrl } from 'soukai-bis/lib/internals/urls';
 import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/ComputedAttributesCache';
@@ -141,7 +141,7 @@ export async function uploadFile(
     try {
         await writeFile(url, blob, options);
     } catch (error) {
-        if (!isInstanceOf(error, FileAlreadyExists)) {
+        if (!isInstanceOf(error, FileAlreadyExistsError)) {
             throw error;
         }
 

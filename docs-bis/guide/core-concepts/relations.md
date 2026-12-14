@@ -364,7 +364,7 @@ When uploading files, their name will be taken from the `slug` option, or the na
 await gallery.uploadFile(blob, { slug: 'beach.png', mimeType: 'image/png' });
 ```
 
-If you only have the url of a file (for example, stored in a model field), you can read it with the `readFile` and `readFileIfExists` helpers. The first one throws a `DocumentNotFound` error if the file doesn't exist, and the second one returns `null`:
+If you only have the url of a file (for example, stored in a model field), you can read it with the `readFile` and `readFileIfExists` helpers. The first one throws a `FileNotFoundError` if the file doesn't exist, and the second one returns `null`:
 
 ```ts
 import { readFile, readFileIfExists } from 'soukai-bis';

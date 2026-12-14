@@ -3,8 +3,8 @@ import { expandIRI, quadsToJsonLD } from '@noeldemartin/solid-utils';
 import type { JsonLD } from '@noeldemartin/solid-utils';
 import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import { escapeRegexText } from '@noeldemartin/utils';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
-import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
+import PreconditionFailedError from 'soukai-bis/errors/PreconditionFailedError';
 import { LDP_BASIC_CONTAINER, LDP_CONTAINER, LDP_CONTAINS, LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
@@ -254,7 +254,7 @@ describe('InMemoryEngine', () => {
         const deletingDocument = engine.deleteDocument(documentUrl, { ifMatch: { status: 'empty' } });
 
         // Assert
-        await expect(deletingDocument).rejects.toThrow(PreconditionFailed);
+        await expect(deletingDocument).rejects.toThrow(PreconditionFailedError);
         expect(engine.documents[emptyDocumentUrl]).toBeUndefined();
         expect(engine.documents[documentUrl]).toBeDefined();
     });
@@ -360,7 +360,7 @@ describe('InMemoryEngine', () => {
         await engine.dropContainers([containerUrls[0], containerUrls[1]]);
 
         // Assert
-        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFound);
+        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
     });
 
     it('drops container documents', async () => {
@@ -384,9 +384,9 @@ describe('InMemoryEngine', () => {
         await engine.dropContainers(new RegExp(`^${escapeRegexText(containerUrl)}`));
 
         // Assert
-        await expect(engine.readDocument(containerUrl)).rejects.toBeInstanceOf(DocumentNotFound);
-        await expect(engine.readDocument(childContainerUrl)).rejects.toBeInstanceOf(DocumentNotFound);
-        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFound);
+        await expect(engine.readDocument(containerUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
+        await expect(engine.readDocument(childContainerUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
+        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
         expect(await engine.getContainerUrls()).not.toContain(containerUrl);
     });
 

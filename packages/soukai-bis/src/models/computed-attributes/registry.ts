@@ -1,6 +1,6 @@
 import { isInstanceOf, tap } from '@noeldemartin/utils';
 import type { Nullable, Obj } from '@noeldemartin/utils';
-import RelationNotLoaded from 'soukai-bis/errors/RelationNotLoaded';
+import RelationNotLoadedError from 'soukai-bis/errors/RelationNotLoadedError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
@@ -166,7 +166,7 @@ export function simulateComputedRun<TTarget extends Model = Model, TValue = unkn
     try {
         compute(simulatedModelProxy(modelClass, [], visited));
     } catch (error) {
-        if (isInstanceOf(error, RelationNotLoaded)) {
+        if (isInstanceOf(error, RelationNotLoadedError)) {
             return visited;
         }
 

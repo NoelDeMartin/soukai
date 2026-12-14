@@ -2,7 +2,7 @@ import { RDFNamedNode, expandIRI } from '@noeldemartin/solid-utils';
 import { arrayFilter, arrayUnique } from '@noeldemartin/utils';
 import type { Override } from '@noeldemartin/utils';
 import type { NamedNode, Quad } from '@rdfjs/types';
-import SoukaiError from 'soukai-bis/errors/SoukaiError';
+import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
 import { InvalidationStrategies } from 'soukai-bis/models/computed-attributes/ComputedAttribute';
 import type {
     ComputedAttributeCompute,
@@ -37,7 +37,7 @@ function getRDFClassesDefinition(config: SchemaConfig): RDFClassesDefinition {
     }
 
     if (config.rdfClass && config.rdfClasses.match === 'any') {
-        throw new SoukaiError("Can't define a schema using both rdfClass and anyOf() in rdfClasses.");
+        throw new InvalidModelDefinitionError("Can't define a schema using both rdfClass and anyOf() in rdfClasses.");
     }
 
     return config.rdfClass ? allOf([config.rdfClass, ...config.rdfClasses.classes]) : config.rdfClasses;
@@ -77,7 +77,7 @@ function parseSchemaTimestamps(timestamps: SchemaTimestamps): TimestampField[] |
     const invalidField = timestamps.find((field) => !TIMESTAMP_FIELDS.includes(field));
 
     if (invalidField) {
-        throw new SoukaiError(`Invalid timestamp field '${invalidField}'.`);
+        throw new InvalidModelDefinitionError(`Invalid timestamp field '${invalidField}'.`);
     }
 
     return timestamps.length > 0 && TIMESTAMP_FIELDS.filter((field) => timestamps.includes(field));
@@ -405,13 +405,15 @@ export function defineSchema<
     const history = config.history ?? (config.immutable ? false : (baseSchema?.history ?? false));
 
     if (immutable && history) {
-        throw new SoukaiError("Can't define a schema with both immutable and history enabled.");
+        throw new InvalidModelDefinitionError("Can't define a schema with both immutable and history enabled.");
     }
 
     const timestamps = resolveSchemaTimestamps(config, baseSchema);
 
     if (history && !(timestamps && timestamps.includes('createdAt') && timestamps.includes('updatedAt'))) {
-        throw new SoukaiError("Can't define a schema with history enabled without createdAt and updatedAt timestamps.");
+        throw new InvalidModelDefinitionError(
+            "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+        );
     }
 
     const mintsUrls = config.mintsUrls ?? baseSchema?.mintsUrls ?? true;

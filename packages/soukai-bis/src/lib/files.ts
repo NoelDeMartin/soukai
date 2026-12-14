@@ -1,7 +1,7 @@
 import type Engine from 'soukai-bis/engines/Engine';
 import { getRemoteEngine, requireEngine } from 'soukai-bis/engines/state';
 import { isLocalEngine } from 'soukai-bis/engines/utils';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
 
 import { isLocalUrl } from './urls';
 
@@ -45,7 +45,7 @@ export async function readFile(url: string, options: ReadFileOptions = {}): Prom
     const blob = await readFileIfExists(url, options);
 
     if (!blob) {
-        throw new DocumentNotFound(url);
+        throw new FileNotFoundError(url);
     }
 
     return blob;

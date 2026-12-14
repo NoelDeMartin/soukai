@@ -1,6 +1,8 @@
 import { arrayFrom, arrayUnique, required, tap, uuid } from '@noeldemartin/utils';
 import type { Constructor, Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
+import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
+import RelationNotLoadedError from 'soukai-bis/errors/RelationNotLoadedError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { cascadeDeletes, deleteModels, markForDeletion } from 'soukai-bis/models/concerns/deletes';
 import { isUsingSameDocument } from 'soukai-bis/models/concerns/rdf';
@@ -26,6 +28,7 @@ export interface AttachOptions {
 }
 
 export interface RelationOptions {
+    name?: string;
     foreignKeyName?: string;
     localKeyName?: string;
     usingSameDocument?: boolean;
@@ -69,7 +72,7 @@ export default abstract class Relation<
             return;
         }
 
-        throw new SoukaiError(
+        throw new InvalidModelDefinitionError(
             `Relation for model ${parentClass.modelName} is not defined correctly, ` +
                 'related value is not a model class.',
         );
@@ -81,6 +84,7 @@ export default abstract class Relation<
 
     declare public [DETACHED_MODELS]?: Related[];
 
+    public name: string | null;
     public parent: Parent;
     public relatedClass: RelatedClass;
     public foreignKeyName: string | null;
@@ -92,6 +96,7 @@ export default abstract class Relation<
     protected _related: Nullable<Related | Related[]> = undefined;
 
     public constructor(parent: Parent, relatedClass: RelatedClass, options: RelationOptions = {}) {
+        this.name = options.name ?? null;
         this.parent = parent;
         this.relatedClass = relatedClass;
         this.foreignKeyName = this.requiresForeignKey()
@@ -240,7 +245,11 @@ export default abstract class Relation<
             return;
         }
 
-        throw new SoukaiError(`The "${method}" method can't be called before loading the relationship`);
+        throw new RelationNotLoadedError(
+            this.parent,
+            this.name ?? this.relatedClass.modelName,
+            `The "${method}" method can't be called before loading the relationship`,
+        );
     }
 
     protected resolveModel(modelOrAttributes: Related | GetRelatedModelInput<RelatedClass, ForeignKeyName>): Related {

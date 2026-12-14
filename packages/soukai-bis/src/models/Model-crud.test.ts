@@ -2,7 +2,8 @@ import { expandIRI, turtleToQuads } from '@noeldemartin/solid-utils';
 import { fakeDocumentUrl, fakeResourceUrl } from '@noeldemartin/testing';
 import { required, urlRoute } from '@noeldemartin/utils';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
-import NonAuthoritativeDocument from 'soukai-bis/errors/NonAuthoritativeDocument';
+import ModelNotFoundError from 'soukai-bis/errors/ModelNotFoundError';
+import NonAuthoritativeDocumentError from 'soukai-bis/errors/NonAuthoritativeDocumentError';
 import { XSD_DATE_TIME } from 'soukai-bis/lib/internals/rdf';
 import User from 'soukai-bis/testing/stubs/User';
 import UserWithHistory from 'soukai-bis/testing/stubs/UserWithHistory';
@@ -256,6 +257,12 @@ describe('Model CRUD', () => {
         });
     });
 
+    it('throws ModelNotFoundError in findOrFail when model does not exist', async () => {
+        const missingUrl = fakeResourceUrl();
+
+        await expect(User.findOrFail(missingUrl)).rejects.toThrow(new ModelNotFoundError('User', missingUrl));
+    });
+
     it('reads all instances', async () => {
         // Arrange
         await User.create({ name: 'John Doe' });
@@ -395,9 +402,9 @@ describe('Model CRUD', () => {
 
         // Act & Assert
         await expect(required(alice).save()).resolves.toBe(alice);
-        await expect(required(alice).update({ name: 'Alice Doe' })).rejects.toThrow(NonAuthoritativeDocument);
-        await expect(required(alice).delete()).rejects.toThrow(NonAuthoritativeDocument);
-        await expect(required(alice).syncOperations()).rejects.toThrow(NonAuthoritativeDocument);
+        await expect(required(alice).update({ name: 'Alice Doe' })).rejects.toThrow(NonAuthoritativeDocumentError);
+        await expect(required(alice).delete()).rejects.toThrow(NonAuthoritativeDocumentError);
+        await expect(required(alice).syncOperations()).rejects.toThrow(NonAuthoritativeDocumentError);
         await expect(required(alice).fetchPermissions()).rejects.toThrow(
             'Fetching permissions of models in non-authoritative documents is not supported',
         );

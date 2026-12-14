@@ -37,12 +37,12 @@ import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation'
 import type SolidEngine from 'soukai-bis/engines/SolidEngine';
 import { getEngine, getRemoteEngine } from 'soukai-bis/engines/state';
 import { isLocalEngine } from 'soukai-bis/engines/utils';
-import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
-import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
+import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
+import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
 import JobCancelledError from 'soukai-bis/errors/JobCancelledError';
 import JobFailedError from 'soukai-bis/errors/JobFailedError';
-import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
+import PreconditionFailedError from 'soukai-bis/errors/PreconditionFailedError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import Job from 'soukai-bis/jobs/Job';
 import { getSyncSourceUrl, type SyncSource } from 'soukai-bis/jobs/sync/sources';
@@ -386,7 +386,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             this.documentsLastModifiedAt.set(documentUrl, lastModifiedAt);
             this.trackUpdatedDocument(documentUrl);
         } catch (error) {
-            if (!isInstanceOf(error, DocumentNotFound) || !pushedChanges) {
+            if (!isInstanceOf(error, DocumentNotFoundError) || !pushedChanges) {
                 throw error;
             }
 
@@ -799,7 +799,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                         new Set([documentUrl]),
                     );
                 }
-            } else if (!isInstanceOf(error, DocumentNotFound)) {
+            } else if (!isInstanceOf(error, DocumentNotFoundError)) {
                 await this.handleDocumentError(documentUrl, error);
             }
 
@@ -851,7 +851,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 getDocumentResolution(resolution, document),
             );
         } catch (error) {
-            if (isInstanceOf(error, DocumentNotFound)) {
+            if (isInstanceOf(error, DocumentNotFoundError)) {
                 return;
             }
 
@@ -1076,7 +1076,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                     localChanges: (changes) => mergeLocalChanges(changes, withCreatedAsUpdated(pushedChanges)),
                 });
             } catch (error) {
-                if (isInstanceOf(error, DocumentNotFound)) {
+                if (isInstanceOf(error, DocumentNotFoundError)) {
                     continue;
                 }
 
@@ -1124,7 +1124,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
                     if (!syncResult) {
                         await silenced(this.localEngine.deleteDocument(documentUrl, { ifMatch: { status: 'empty' } }), {
-                            ignore: [PreconditionFailed, DocumentNotFound],
+                            ignore: [PreconditionFailedError, DocumentNotFoundError],
                         });
 
                         return;
@@ -1239,7 +1239,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
             return { remoteDocument, mergedWithExistingDocument: false };
         } catch (error) {
-            if (!(error instanceof DocumentAlreadyExists)) {
+            if (!(error instanceof DocumentAlreadyExistsError)) {
                 throw error;
             }
 
@@ -1395,7 +1395,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 baseDocument: remoteDocument,
             });
         } catch (error) {
-            if (!isInstanceOf(error, PreconditionFailed) || attempt >= MAX_SYNC_DOCUMENT_ATTEMPTS) {
+            if (!isInstanceOf(error, PreconditionFailedError) || attempt >= MAX_SYNC_DOCUMENT_ATTEMPTS) {
                 throw error;
             }
 
@@ -2035,7 +2035,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     private isFileConflictError(file: LocalFile, error: unknown): boolean {
         return (
             !this.forcePushFileUrls.has(file.url) &&
-            (isInstanceOf(error, PreconditionFailed) || isInstanceOf(error, FileAlreadyExists))
+            (isInstanceOf(error, PreconditionFailedError) || isInstanceOf(error, FileAlreadyExistsError))
         );
     }
 
@@ -2092,7 +2092,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 }
 
                 const documents = await silenced(this.localEngine.readDocuments({ containerUrl }), {
-                    ignore: DocumentNotFound,
+                    ignore: DocumentNotFoundError,
                     default: {} as Record<string, SolidDocument>,
                 });
                 const rdfClasses = new Set(
@@ -2129,7 +2129,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
         for (const containerUrl of await this.localEngine.getContainerUrls()) {
             const documents = await silenced(this.localEngine.readDocuments({ containerUrl }), {
-                ignore: DocumentNotFound,
+                ignore: DocumentNotFoundError,
                 default: {} as Record<string, SolidDocument>,
             });
 

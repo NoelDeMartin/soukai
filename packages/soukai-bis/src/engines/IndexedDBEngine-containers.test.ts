@@ -3,7 +3,7 @@ import { expandIRI, quadsToJsonLD } from '@noeldemartin/solid-utils';
 import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import { escapeRegexText } from '@noeldemartin/utils';
 import { deleteDB } from 'idb';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
 import { LDP_BASIC_CONTAINER, LDP_CONTAINER, LDP_CONTAINS, LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import { getNamespace } from 'soukai-bis/lib/namespace';
@@ -297,7 +297,7 @@ describe('IndexedDBEngine containers', () => {
         const db = await SoukaiIndexedDB.connect();
         const containers = await db.getAll('containers');
 
-        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFound);
+        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
         expect(containers.map((container) => container.url)).not.toContain(containerUrls[0]);
 
         await engine.close();
@@ -324,9 +324,9 @@ describe('IndexedDBEngine containers', () => {
         await engine.dropContainers(new RegExp(`^${escapeRegexText(containerUrl)}`));
 
         // Assert
-        await expect(engine.readDocument(containerUrl)).rejects.toBeInstanceOf(DocumentNotFound);
-        await expect(engine.readDocument(childContainerUrl)).rejects.toBeInstanceOf(DocumentNotFound);
-        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFound);
+        await expect(engine.readDocument(containerUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
+        await expect(engine.readDocument(childContainerUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
+        await expect(engine.readDocument(documentUrl)).rejects.toBeInstanceOf(DocumentNotFoundError);
         expect(await getDatabaseDocuments(parentUrl)).toEqual([]);
         expect(await getDatabaseDocuments(containerUrl)).toEqual([]);
 

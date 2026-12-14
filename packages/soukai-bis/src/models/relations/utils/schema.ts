@@ -1,4 +1,4 @@
-import SoukaiError from 'soukai-bis/errors/SoukaiError';
+import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
 import type Model from 'soukai-bis/models/Model';
 import type { ModelsRegistry } from 'soukai-bis/models/registry';
 import type { ModelConstructor, ModelInstanceType } from 'soukai-bis/models/types';
@@ -88,7 +88,7 @@ export class SchemaContainerRelationDefinition<
 > extends SchemaRelationDefinition<TRelatedName, TRelationClass, TKind> {
     public onDelete(action: OnDeleteAction | null): this {
         if (action !== null) {
-            throw new SoukaiError(
+            throw new InvalidModelDefinitionError(
                 `Container relations don't support onDelete('${action}'), containers can only be deleted when they're empty.`,
             );
         }

@@ -2,7 +2,7 @@ import type { SolidDocument } from '@noeldemartin/solid-utils';
 
 import SoukaiError from './SoukaiError';
 
-export default class DocumentAlreadyExists extends SoukaiError {
+export default class DocumentAlreadyExistsError extends SoukaiError {
     public readonly url: string;
     public readonly document: SolidDocument;
 

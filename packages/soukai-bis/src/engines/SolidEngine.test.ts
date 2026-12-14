@@ -1,9 +1,9 @@
 import { faker } from '@noeldemartin/faker';
 import { expandIRI, quadsToJsonLD } from '@noeldemartin/solid-utils';
 import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
-import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
-import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
+import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
+import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
 import { LDP_CONTAINER, LDP_CONTAINS, LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
@@ -151,7 +151,7 @@ describe('SolidEngine', () => {
             });
 
         // Assert
-        await expect(createDocument).rejects.toBeInstanceOf(DocumentAlreadyExists);
+        await expect(createDocument).rejects.toBeInstanceOf(DocumentAlreadyExistsError);
 
         expect(FakeServer.fetch).toHaveBeenCalledTimes(1);
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(
@@ -435,7 +435,7 @@ describe('SolidEngine', () => {
         FakeServer.respondOnce(fileUrl, new FakeResponse('', {}, 412));
 
         // Act & Assert
-        await expect(engine.createFile(fileUrl, new Blob(['page']))).rejects.toThrow(FileAlreadyExists);
+        await expect(engine.createFile(fileUrl, new Blob(['page']))).rejects.toThrow(FileAlreadyExistsError);
     });
 
     it('reads files', async () => {
@@ -451,7 +451,7 @@ describe('SolidEngine', () => {
 
         // Assert
         expect(await blob.text()).toEqual('page');
-        await expect(engine.readFile(missingFileUrl)).rejects.toThrow(DocumentNotFound);
+        await expect(engine.readFile(missingFileUrl)).rejects.toThrow(FileNotFoundError);
     });
 
     it('reads files metadata', async () => {

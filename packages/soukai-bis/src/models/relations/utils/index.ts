@@ -39,6 +39,7 @@ export function createRelation(parent: Model, name: string): Relation {
     const relatedClass = getRelatedClass(parent.static(), definition);
 
     return definition.relationClass.newInstance(parent, relatedClass, {
+        name,
         foreignKeyName: definition.options.foreignKey,
         localKeyName: definition.options.localKey,
         usingSameDocument: definition.options.usingSameDocument,

@@ -1,7 +1,7 @@
 import { faker } from '@noeldemartin/faker';
 import { expandIRI, quadsToJsonLD } from '@noeldemartin/solid-utils';
 import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
-import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
+import PreconditionFailedError from 'soukai-bis/errors/PreconditionFailedError';
 import { LDP_BASIC_CONTAINER, LDP_CONTAINER, LDP_CONTAINS } from 'soukai-bis/lib/internals/rdf';
 import SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
@@ -396,7 +396,7 @@ describe('IndexedDBEngine', () => {
         const deletingDocument = engine.deleteDocument(documentUrl, { ifMatch: { status: 'empty' } });
 
         // Assert
-        await expect(deletingDocument).rejects.toThrow(PreconditionFailed);
+        await expect(deletingDocument).rejects.toThrow(PreconditionFailedError);
         expect(await engine.readDocumentIfExists(emptyDocumentUrl, { includeEmptyDocuments: true })).toBeNull();
         expect(await engine.getDocumentLocalChanges(emptyDocumentUrl)).toBeNull();
         expect(await engine.readDocumentIfExists(documentUrl)).not.toBeNull();

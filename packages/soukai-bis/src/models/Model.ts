@@ -28,11 +28,13 @@ import { hasLocalDeletions } from 'soukai-bis/engines/local-changes';
 import type { LocalEngineWriteOptions } from 'soukai-bis/engines/LocalEngine';
 import { getEngine, getRemoteEngine, requireEngine, requireRemoteEngine } from 'soukai-bis/engines/state';
 import { isLocalEngine } from 'soukai-bis/engines/utils';
-import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
+import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
 import InvalidAttributeError from 'soukai-bis/errors/InvalidAttributeError';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
-import NonAuthoritativeDocument from 'soukai-bis/errors/NonAuthoritativeDocument';
+import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
+import ModelNotFoundError from 'soukai-bis/errors/ModelNotFoundError';
+import NonAuthoritativeDocumentError from 'soukai-bis/errors/NonAuthoritativeDocumentError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { PURL_CREATED, PURL_MODIFIED } from 'soukai-bis/lib/internals/rdf';
 import { getRDFIRIVariants } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
@@ -208,7 +210,7 @@ export default class Model<
         const schema = getSchema(this);
 
         if (!schema.history || !schema.timestamps) {
-            throw new SoukaiError(
+            throw new InvalidModelDefinitionError(
                 `Can't use soft deletes in ${this.modelName} models, only models with history and timestamps can be soft deleted.`,
             );
         }
@@ -317,7 +319,7 @@ export default class Model<
 
             return model;
         } catch (error) {
-            if (applyStrictChecks() && !isInstanceOf(error, DocumentNotFound) && !isInstanceOf(error, ZodError)) {
+            if (applyStrictChecks() && !isInstanceOf(error, DocumentNotFoundError) && !isInstanceOf(error, ZodError)) {
                 throw error;
             }
 
@@ -328,7 +330,7 @@ export default class Model<
     public static async findOrFail<T extends Model>(this: ModelConstructor<T>, url: string): Promise<ModelWithUrl<T>> {
         const instance = await this.find(url);
 
-        return instance ?? fail(`Failed getting required model ${url}`);
+        return instance ?? fail(ModelNotFoundError, this.modelName, url);
     }
 
     public static async all<T extends Model>(
@@ -366,7 +368,7 @@ export default class Model<
 
             return models.flat();
         } catch (error) {
-            if (!isInstanceOf(error, DocumentNotFound)) {
+            if (!isInstanceOf(error, DocumentNotFoundError)) {
                 throw error;
             }
 
@@ -1636,7 +1638,7 @@ export default class Model<
             try {
                 await postDocument();
             } catch (error) {
-                if (!isInstanceOf(error, DocumentAlreadyExists)) {
+                if (!isInstanceOf(error, DocumentAlreadyExistsError)) {
                     throw error;
                 }
 
@@ -1659,7 +1661,7 @@ export default class Model<
             try {
                 await createDocument();
             } catch (error) {
-                if (!isInstanceOf(error, DocumentAlreadyExists)) {
+                if (!isInstanceOf(error, DocumentAlreadyExistsError)) {
                     throw error;
                 }
 
@@ -1888,7 +1890,7 @@ export default class Model<
             return;
         }
 
-        throw new NonAuthoritativeDocument(
+        throw new NonAuthoritativeDocumentError(
             this.url ?? fail(SoukaiError, 'Failed getting required url'),
             this._sourceDocumentUrl ?? fail(SoukaiError, 'Failed getting required source document url'),
             action,

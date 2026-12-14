@@ -1,6 +1,6 @@
 import SoukaiError from './SoukaiError';
 
-export default class NonAuthoritativeDocument extends SoukaiError {
+export default class NonAuthoritativeDocumentError extends SoukaiError {
     constructor(
         public readonly resourceUrl: string,
         public readonly sourceDocumentUrl: string,

@@ -1,6 +1,6 @@
 import SoukaiError from './SoukaiError';
 
-export default class PreconditionFailed extends SoukaiError {
+export default class PreconditionFailedError extends SoukaiError {
     constructor(
         action: 'deleting' | 'writing',
         public readonly url: string,

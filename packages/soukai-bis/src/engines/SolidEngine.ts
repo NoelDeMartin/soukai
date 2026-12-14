@@ -10,10 +10,11 @@ import type { Fetch, JsonLD, JsonLDGraph, SolidDocument, SolidResponse } from '@
 import { Semaphore, isInstanceOf, parseDate } from '@noeldemartin/utils';
 import type { Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
-import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
-import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
-import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
+import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
+import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
+import PreconditionFailedError from 'soukai-bis/errors/PreconditionFailedError';
 import { filterServerManagedQuads } from 'soukai-bis/lib/internals/server-managed';
 
 import Engine from './Engine';
@@ -66,7 +67,7 @@ export default class SolidEngine extends Engine {
             const existingDocument = await this.client.readIfFound(url);
 
             if (existingDocument) {
-                throw new DocumentAlreadyExists(url, existingDocument);
+                throw new DocumentAlreadyExistsError(url, existingDocument);
             }
 
             const originalQuads = Array.isArray(contents) ? contents : await jsonldToQuads(contents);
@@ -110,7 +111,7 @@ export default class SolidEngine extends Engine {
             const document = options.baseDocument ?? (await this.client.readIfFound(url));
 
             if (!document) {
-                throw new DocumentNotFound(url);
+                throw new DocumentNotFoundError(url);
             }
 
             const sparql = new SparqlUpdate(document);
@@ -128,7 +129,7 @@ export default class SolidEngine extends Engine {
                     isInstanceOf(error, UnsuccessfulNetworkRequest) &&
                     (error.response.status === 409 || error.response.status === 412)
                 ) {
-                    throw new PreconditionFailed('writing', url);
+                    throw new PreconditionFailedError('writing', url);
                 }
 
                 throw error;
@@ -149,7 +150,7 @@ export default class SolidEngine extends Engine {
             );
 
             if (!document) {
-                throw new DocumentNotFound(url);
+                throw new DocumentNotFoundError(url);
             }
 
             return document;
@@ -175,7 +176,7 @@ export default class SolidEngine extends Engine {
                 });
             } catch (error) {
                 if (isInstanceOf(error, UnsuccessfulNetworkRequest) && error.response.status === 412) {
-                    throw new PreconditionFailed('writing', url);
+                    throw new PreconditionFailedError('writing', url);
                 }
 
                 throw error;
@@ -191,7 +192,7 @@ export default class SolidEngine extends Engine {
                 return await this.client.uploadFile(url, blob, { contentType: options.mimeType, overwrite: false });
             } catch (error) {
                 if (isInstanceOf(error, UnsuccessfulNetworkRequest) && error.response.status === 412) {
-                    throw new FileAlreadyExists(url);
+                    throw new FileAlreadyExistsError(url);
                 }
 
                 throw error;
@@ -205,7 +206,7 @@ export default class SolidEngine extends Engine {
                 return await this.client.readFile(url);
             } catch (error) {
                 if (isInstanceOf(error, NotFound)) {
-                    throw new DocumentNotFound(url);
+                    throw new FileNotFoundError(url);
                 }
 
                 throw error;
@@ -240,7 +241,7 @@ export default class SolidEngine extends Engine {
                 }
 
                 if (isInstanceOf(error, UnsuccessfulNetworkRequest) && error.response.status === 412) {
-                    throw new PreconditionFailed('deleting', url);
+                    throw new PreconditionFailedError('deleting', url);
                 }
 
                 throw error;

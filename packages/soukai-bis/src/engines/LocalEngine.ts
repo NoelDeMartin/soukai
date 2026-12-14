@@ -2,8 +2,8 @@ import { RDFLiteral, RDFNamedNode, RDFQuad, SolidDocument } from '@noeldemartin/
 import { arrayFilter, ListenersManager } from '@noeldemartin/utils';
 import type { Listeners, Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
-import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
-import FileAlreadyExists from 'soukai-bis/errors/FileAlreadyExists';
+import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
+import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
 import { mediaTypeToRDFType } from 'soukai-bis/lib/internals/files';
 import {
     CRDT_DATE_PREDICATE,
@@ -175,7 +175,7 @@ export default abstract class LocalEngine extends Engine<
         const existingFile = await this.getLocalFile(url);
 
         if (existingFile && !existingFile.deleted) {
-            throw new FileAlreadyExists(url);
+            throw new FileAlreadyExistsError(url);
         }
 
         return this.writeFile(url, blob, options);
@@ -255,7 +255,7 @@ export default abstract class LocalEngine extends Engine<
         const existingDocument = await this.readDocumentIfExists(url, { includeEmptyDocuments: true });
 
         if (existingDocument) {
-            throw new DocumentAlreadyExists(url, existingDocument);
+            throw new DocumentAlreadyExistsError(url, existingDocument);
         }
     }
 

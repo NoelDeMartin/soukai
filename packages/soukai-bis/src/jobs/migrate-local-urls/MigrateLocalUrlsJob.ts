@@ -5,7 +5,8 @@ import { fileLocalChanges, mergeLocalChanges, migrateLocalChanges } from 'soukai
 import type LocalEngine from 'soukai-bis/engines/LocalEngine';
 import type { DocumentLocalChanges, LocalChangesUpdate, LocalFile } from 'soukai-bis/engines/LocalEngine';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
-import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
+import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
+import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import Job from 'soukai-bis/jobs/Job';
 import { LDP_CONTAINS_PREDICATE, RDF_TYPE_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import { filterServerManagedQuads } from 'soukai-bis/lib/internals/server-managed';
@@ -101,7 +102,7 @@ export default class MigrateLocalUrlsJob extends Job {
                 localChanges: migratedLocalChanges,
             });
         } catch (error) {
-            if (!isInstanceOf(error, DocumentAlreadyExists)) {
+            if (!isInstanceOf(error, DocumentAlreadyExistsError)) {
                 throw error;
             }
 
@@ -141,7 +142,9 @@ export default class MigrateLocalUrlsJob extends Job {
             {
                 applyToQuads: () => migratedQuads,
                 applyToSparql: () => {
-                    throw new Error('MigrateLocalUrlsJob in-place prefix rewrite is only supported on local engines');
+                    throw new SoukaiError(
+                        'MigrateLocalUrlsJob in-place prefix rewrite is only supported on local engines',
+                    );
                 },
             },
         ]);

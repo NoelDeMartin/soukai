@@ -6,6 +6,7 @@ import InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
 import SolidEngine from 'soukai-bis/engines/SolidEngine';
 import { setEngine, setRemoteEngine } from 'soukai-bis/engines/state';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
+import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
 import { XSD_DATE_TIME } from 'soukai-bis/lib/internals/rdf';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import { stopTrackingLocalChanges, trackLocalChanges } from 'soukai-bis/models/local-changes';
@@ -820,16 +821,22 @@ describe('Model', () => {
         expect(getSchema(ImmutableSubclass).relations.tombstone).toBeUndefined();
 
         expect(() => defineSchema({ immutable: true, history: true })).toThrow(
-            "Can't define a schema with both immutable and history enabled.",
+            new InvalidModelDefinitionError("Can't define a schema with both immutable and history enabled."),
         );
         expect(() => defineSchema({ history: true, timestamps: false })).toThrow(
-            "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+            new InvalidModelDefinitionError(
+                "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+            ),
         );
         expect(() => defineSchema({ history: true, timestamps: ['createdAt'] })).toThrow(
-            "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+            new InvalidModelDefinitionError(
+                "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+            ),
         );
         expect(() => defineSchema(defineSchema({ timestamps: false }), { history: true })).toThrow(
-            "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+            new InvalidModelDefinitionError(
+                "Can't define a schema with history enabled without createdAt and updatedAt timestamps.",
+            ),
         );
 
         // Act

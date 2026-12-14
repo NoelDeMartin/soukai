@@ -36,10 +36,6 @@ Write this page. Some breaking changes to cover:
 - `ignoreRdfPropertyHistory()` has been removed. `ldp:contains` is now excluded from CRDT history automatically.
 - Some relation methods have been removed: `clone()`, `enable()`, and `disable()` (use `autoload(false)` in the schema or `runWithChangeTrackingDisabled()` / `runWithTombstonesDisabled()` instead).
 - `HasOneRelation.remove()` (and `remove()` across `belongsToOne`, `belongsToMany`, `hasOne`, and `hasMany`) now detaches and saves without deleting the related model; use `delete()` to delete it instead. On multi-model relations, clearing all related models uses dedicated `detachAll()`, `removeAll()`, and `deleteAll()` methods, and `BelongsToManyRelation.disassociate()` requires a URL (or array of URLs) argument.
-:::
-
-::: warning TODO
-Review functionality that hasn't been migrated yet, and either implement it or document it as a breaking change above:
-
-- Errors: `IncompleteDocument`, `ResourceNotFound`, `InvalidModelDefinition`, and `InvalidModelAttributes` (replaced by `InvalidAttributesError`?).
+- Some error classes have been removed: `IncompleteDocument` (missing required attributes now fail Zod validation with `InvalidAttributesError`), `ResourceNotFound` (`Model.find()` and `Model.fromDocument().find()` now return `null` when a resource is not found in a document), and `InvalidModelAttributes` (replaced by `InvalidAttributesError` for model-level validation and `InvalidAttributeError` for single-field validation).
+- Error classes now consistently end with `Error`: `DocumentAlreadyExists` is now `DocumentAlreadyExistsError`, `DocumentNotFound` is now `DocumentNotFoundError`, and `InvalidModelDefinition` is now `InvalidModelDefinitionError`.
 :::

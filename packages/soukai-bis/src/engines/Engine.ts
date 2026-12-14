@@ -3,7 +3,8 @@ import type { JsonLD, JsonLDGraph, SolidDocument, SolidResponse } from '@noeldem
 import { arrayChunk, arrayFilter, isInstanceOf, required, tap } from '@noeldemartin/utils';
 import type { Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import { hasServerManagedPredicates, isServerManagedPredicate } from 'soukai-bis/lib/internals/server-managed';
@@ -101,7 +102,7 @@ export default abstract class Engine<
         try {
             return await this.readFile(url, options);
         } catch (error) {
-            if (!isInstanceOf(error, DocumentNotFound)) {
+            if (!isInstanceOf(error, FileNotFoundError)) {
                 throw error;
             }
 
@@ -115,7 +116,7 @@ export default abstract class Engine<
 
             return document;
         } catch (error) {
-            if (!isInstanceOf(error, DocumentNotFound)) {
+            if (!isInstanceOf(error, DocumentNotFoundError)) {
                 throw error;
             }
 

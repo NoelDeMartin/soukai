@@ -3,8 +3,9 @@ import type { JsonLD, JsonLDGraph, SolidResponse } from '@noeldemartin/solid-uti
 import { deepEquals, fail, urlParentDirectory } from '@noeldemartin/utils';
 import type { Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
-import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
+import PreconditionFailedError from 'soukai-bis/errors/PreconditionFailedError';
 import { LDP_CONTAINS_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import { removeServerManagedProperties } from 'soukai-bis/lib/internals/server-managed';
 import { requireSafeContainerUrl, safeContainerUrl } from 'soukai-bis/lib/internals/urls';
@@ -64,10 +65,10 @@ export default class InMemoryEngine extends LocalEngine {
     }
 
     public async readDocument(url: string, options: LocalEngineReadOptions = {}): Promise<SolidDocument> {
-        const { graph, status } = this.documents[url] ?? fail<InMemoryDocument>(DocumentNotFound, url);
+        const { graph, status } = this.documents[url] ?? fail<InMemoryDocument>(DocumentNotFoundError, url);
         const document =
             this.toReadableDocument(url, await jsonldToQuads(graph), status, options) ??
-            fail<SolidDocument>(DocumentNotFound, url);
+            fail<SolidDocument>(DocumentNotFoundError, url);
 
         if (url.endsWith('/')) {
             // oxlint-disable-next-line typescript/no-floating-promises
@@ -102,7 +103,7 @@ export default class InMemoryEngine extends LocalEngine {
                 return { headers: new Headers() };
             }
 
-            throw new DocumentNotFound(url);
+            throw new DocumentNotFoundError(url);
         }
 
         const quads = this.applyOperations(await jsonldToQuads(document.graph), updateOperations);
@@ -122,11 +123,11 @@ export default class InMemoryEngine extends LocalEngine {
         const document = this.documents[url];
 
         if (!document) {
-            throw new DocumentNotFound(url);
+            throw new DocumentNotFoundError(url);
         }
 
         if (options.ifMatch && document.status !== options.ifMatch.status) {
-            throw new PreconditionFailed('deleting', url);
+            throw new PreconditionFailedError('deleting', url);
         }
 
         const hadLocalChanges = url in this.localChanges;
@@ -166,7 +167,7 @@ export default class InMemoryEngine extends LocalEngine {
         const blob = this.fileContents[url];
 
         if (!file || file.deleted || !blob) {
-            throw new DocumentNotFound(url);
+            throw new FileNotFoundError(url);
         }
 
         return file.mimeType && blob.type !== file.mimeType ? blob.slice(0, blob.size, file.mimeType) : blob;

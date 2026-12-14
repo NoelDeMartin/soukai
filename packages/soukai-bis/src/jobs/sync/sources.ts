@@ -1,6 +1,6 @@
 import { arrayFilter, escapeRegexText, silenced, urlRoute } from '@noeldemartin/utils';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import type { ModelConstructor } from 'soukai-bis/models';
 import { getBootedModels } from 'soukai-bis/models/registry';
@@ -60,5 +60,5 @@ export async function deleteSyncSourceData(source: SyncSource): Promise<void> {
         return;
     }
 
-    await silenced(requireLocalEngine().deleteDocument(getSyncSourceUrl(source)), { ignore: DocumentNotFound });
+    await silenced(requireLocalEngine().deleteDocument(getSyncSourceUrl(source)), { ignore: DocumentNotFoundError });
 }

@@ -15,8 +15,9 @@ import {
 import type { Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
 import type { IDBPIndex, IDBPObjectStore, IDBPTransaction } from 'idb';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
-import PreconditionFailed from 'soukai-bis/errors/PreconditionFailed';
+import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
+import PreconditionFailedError from 'soukai-bis/errors/PreconditionFailedError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import ContainersIndex from 'soukai-bis/lib/internals/ContainersIndex';
 import { parseIDBQuads, serializeIDBQuads } from 'soukai-bis/lib/internals/idb-quads';
@@ -98,7 +99,7 @@ export default class IndexedDBEngine extends LocalEngine {
         const containerExists = await this.containerExists(containerUrl);
 
         if (!containerExists) {
-            throw new DocumentNotFound(url);
+            throw new DocumentNotFoundError(url);
         }
 
         const localDocument = await this.withDocumentsTransaction(containerUrl, 'readonly', (transaction) =>
@@ -108,7 +109,7 @@ export default class IndexedDBEngine extends LocalEngine {
         return (
             (localDocument &&
                 this.toReadableDocument(url, parseIDBQuads(localDocument.resources), localDocument.status, options)) ??
-            fail<SolidDocument>(DocumentNotFound, url)
+            fail<SolidDocument>(DocumentNotFoundError, url)
         );
     }
 
@@ -128,7 +129,7 @@ export default class IndexedDBEngine extends LocalEngine {
         const containerExists = await this.containerExists(containerUrl);
 
         if (!isContainer && !containerExists) {
-            throw new DocumentNotFound(url);
+            throw new DocumentNotFoundError(url);
         }
 
         const localChangesUpdated = await this.withDocumentsTransaction(
@@ -140,7 +141,7 @@ export default class IndexedDBEngine extends LocalEngine {
 
                 if (!document) {
                     if (!isContainer) {
-                        throw new DocumentNotFound(url);
+                        throw new DocumentNotFoundError(url);
                     }
 
                     await documentsStore.add({
@@ -231,7 +232,7 @@ export default class IndexedDBEngine extends LocalEngine {
         const containerUrl = requireSafeContainerUrl(url);
 
         if (!(await this.containerExists(containerUrl))) {
-            throw new DocumentNotFound(url);
+            throw new DocumentNotFoundError(url);
         }
 
         const result = await this.withDocumentsTransaction(containerUrl, 'readwrite', async (transaction) => {
@@ -256,11 +257,11 @@ export default class IndexedDBEngine extends LocalEngine {
         });
 
         if (result === 'not-found') {
-            throw new DocumentNotFound(url);
+            throw new DocumentNotFoundError(url);
         }
 
         if (result === 'precondition-failed') {
-            throw new PreconditionFailed('deleting', url);
+            throw new PreconditionFailedError('deleting', url);
         }
 
         if (result === 'deleted-with-local-changes') {
@@ -304,13 +305,13 @@ export default class IndexedDBEngine extends LocalEngine {
         const file = await transaction.objectStore('files').get(url);
 
         if (!file || file.deleted) {
-            throw new DocumentNotFound(url);
+            throw new FileNotFoundError(url);
         }
 
         const content = await transaction.objectStore('fileContents').get(url);
 
         if (!content) {
-            throw new DocumentNotFound(url);
+            throw new FileNotFoundError(url);
         }
 
         return new Blob([content.data], { type: file.mimeType });
@@ -559,7 +560,7 @@ export default class IndexedDBEngine extends LocalEngine {
         const containersIndex = await this.getContainersIndex();
 
         if (!containersIndex.has(containerUrl) && !containersIndex.childrenOf(containerUrl)) {
-            throw new DocumentNotFound(containerUrl);
+            throw new DocumentNotFoundError(containerUrl);
         }
 
         const { documents, containerUrls } = await this.queryContainerDocuments(containerUrl, options, {
@@ -601,7 +602,7 @@ export default class IndexedDBEngine extends LocalEngine {
         const containersIndex = await this.getContainersIndex();
 
         if (!containersIndex.has(containerUrl) && !containersIndex.childrenOf(containerUrl)) {
-            throw new DocumentNotFound(containerUrl);
+            throw new DocumentNotFoundError(containerUrl);
         }
 
         const { documents: documentUrls, containerUrls } = await this.queryContainerDocuments(containerUrl, options, {
@@ -728,7 +729,7 @@ export default class IndexedDBEngine extends LocalEngine {
         const childContainerUrls = containersIndex.childrenOf(url);
 
         if (!exists && !childContainerUrls) {
-            throw new DocumentNotFound(url);
+            throw new DocumentNotFoundError(url);
         }
 
         const document = await this.readContainerDocumentMeta(url);

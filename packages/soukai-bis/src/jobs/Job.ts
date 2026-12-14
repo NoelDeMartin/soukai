@@ -1,6 +1,7 @@
 import { ListenersManager, PromisedValue, fail, round, tap, toError, uuid } from '@noeldemartin/utils';
 import type { Listeners } from '@noeldemartin/utils';
 import JobCancelledError from 'soukai-bis/errors/JobCancelledError';
+import SoukaiError from 'soukai-bis/errors/SoukaiError';
 
 import type { JobListener, JobStatus } from './types';
 
@@ -98,12 +99,12 @@ export default abstract class Job<
     }
 
     protected requireStatus(): Status {
-        return this.status ?? fail('Job status not initialized yet');
+        return this.status ?? fail(SoukaiError, 'Job status not initialized yet');
     }
 
     protected beforeStart(): void {
         if (this._started.isResolved()) {
-            throw new Error('Job already started!');
+            throw new SoukaiError('Job already started!');
         }
 
         this.status = this.getInitialStatus();

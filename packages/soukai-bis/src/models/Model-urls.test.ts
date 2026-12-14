@@ -1,7 +1,7 @@
 import { SolidDocument } from '@noeldemartin/solid-utils';
 import { fakeDocumentUrl } from '@noeldemartin/testing';
 import { escapeRegexText, fail, objectDeepClone, required, urlRoute } from '@noeldemartin/utils';
-import DocumentAlreadyExists from 'soukai-bis/errors/DocumentAlreadyExists';
+import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import Playlist from 'soukai-bis/testing/stubs/Playlist';
 import Post from 'soukai-bis/testing/stubs/Post';
@@ -140,7 +140,7 @@ describe('Model urls', () => {
         const createUser = User.create({ url: `${documentUrl}#it`, name: 'Jane Doe' });
 
         // Assert
-        await expect(createUser).rejects.toBeInstanceOf(DocumentAlreadyExists);
+        await expect(createUser).rejects.toBeInstanceOf(DocumentAlreadyExistsError);
 
         expect(engine.documents[documentUrl]).toEqual(existingDocument);
     });
@@ -236,7 +236,7 @@ describe('Model urls', () => {
         const mintedUrl = user.url;
 
         vi.spyOn(engine, 'createDocument').mockImplementationOnce(async (url) =>
-            fail(DocumentAlreadyExists, url, new SolidDocument(url)),
+            fail(DocumentAlreadyExistsError, url, new SolidDocument(url)),
         );
 
         // Act
@@ -256,7 +256,7 @@ describe('Model urls', () => {
         friend.relatedFriends.attach(user);
 
         vi.spyOn(engine, 'createDocument').mockImplementationOnce(async (url) =>
-            fail(DocumentAlreadyExists, url, new SolidDocument(url)),
+            fail(DocumentAlreadyExistsError, url, new SolidDocument(url)),
         );
 
         // Act
@@ -344,13 +344,13 @@ describe('Model urls', () => {
         // Arrange
         const createDocumentSpy = vi
             .spyOn(engine, 'createDocument')
-            .mockImplementation(async (url) => fail(DocumentAlreadyExists, url, new SolidDocument(url)));
+            .mockImplementation(async (url) => fail(DocumentAlreadyExistsError, url, new SolidDocument(url)));
 
         // Act
         const createShow = Show.create({ name: 'The Office' });
 
         // Assert
-        await expect(createShow).rejects.toBeInstanceOf(DocumentAlreadyExists);
+        await expect(createShow).rejects.toBeInstanceOf(DocumentAlreadyExistsError);
 
         expect(createDocumentSpy).toHaveBeenCalledTimes(2);
     });

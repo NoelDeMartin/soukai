@@ -1,6 +1,6 @@
 import { FakeResponse, FakeServer, fakeContainerUrl } from '@noeldemartin/testing';
 import { setRemoteEngine } from 'soukai-bis/engines/state';
-import DocumentNotFound from 'soukai-bis/errors/DocumentNotFound';
+import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
 import { engine } from 'soukai-bis/testing/utils/engines';
 import { describe, expect, it } from 'vite-plus/test';
 
@@ -59,7 +59,7 @@ describe('Files', () => {
 
         // Act & Assert
         expect(await readFileIfExists(url)).toBeNull();
-        await expect(readFile(url)).rejects.toThrow(DocumentNotFound);
+        await expect(readFile(url)).rejects.toThrow(FileNotFoundError);
         expect(FakeServer.getRequests()).toHaveLength(0);
     });
 

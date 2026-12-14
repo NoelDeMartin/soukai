@@ -1,5 +1,5 @@
 import { Semaphore, isInstanceOf } from '@noeldemartin/utils';
-import RelationNotLoaded from 'soukai-bis/errors/RelationNotLoaded';
+import RelationNotLoadedError from 'soukai-bis/errors/RelationNotLoadedError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import type Model from 'soukai-bis/models/Model';
 import type Relation from 'soukai-bis/models/relations/Relation';
@@ -202,7 +202,7 @@ export default class ComputedAttribute<TValue = unknown> {
 
             return this._value;
         } catch (error) {
-            if (!isInstanceOf(error, RelationNotLoaded)) {
+            if (!isInstanceOf(error, RelationNotLoadedError)) {
                 throw error;
             }
 

@@ -1,3 +1,4 @@
+import RelationNotLoadedError from 'soukai-bis/errors/RelationNotLoadedError';
 import { bootModels } from 'soukai-bis/models/registry';
 import type BelongsToManyRelation from 'soukai-bis/models/relations/BelongsToManyRelation';
 import type ContainsRelation from 'soukai-bis/models/relations/ContainsRelation';
@@ -67,6 +68,25 @@ describe('Relations', () => {
         // Assert
         expect(post.url).toMatch(/^https:\/\/alice\.example\/blog\//);
         expect(attachedPost.url).toMatch(/^https:\/\/alice\.example\/blog\//);
+    });
+
+    it('throws RelationNotLoadedError when calling relation methods before loading', async () => {
+        // Arrange
+        const blogger = await Blogger.create({ postsContainerUrl: 'https://alice.example/blog/' });
+
+        // Act
+        let error: unknown;
+
+        try {
+            blogger.relatedPosts.detachAll();
+        } catch (caught) {
+            error = caught;
+        }
+
+        // Assert
+        expect(error).toBeInstanceOf(RelationNotLoadedError);
+        expect((error as RelationNotLoadedError).model).toBe(blogger);
+        expect((error as RelationNotLoadedError).relation).toBe('posts');
     });
 
     it('falls back to the default container without a container url', async () => {
