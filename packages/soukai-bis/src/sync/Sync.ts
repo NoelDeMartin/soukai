@@ -34,8 +34,8 @@ import { getDiscoveryUrls } from './concerns/container-urls';
 import type { ModelContainerUrls } from './concerns/container-urls';
 import type { SetupContainerUrls } from './concerns/setup';
 import { getSyncApplicationModels, getSyncDeclaration } from './registrations';
-import SyncSession, { SyncStatuses } from './SyncSession';
-import type { SyncListener, SyncSessionConfig, SyncStatus } from './SyncSession';
+import SyncSession, { SyncSetupStatuses, SyncStatuses } from './SyncSession';
+import type { SyncListener, SyncSessionConfig, SyncSetupStatus, SyncStatus } from './SyncSession';
 
 export type SyncSetupPhase = 'started' | 'migrated' | 'completed';
 
@@ -136,6 +136,36 @@ export class SyncService {
 
     public get setupError(): unknown {
         return this._session?.setupError ?? null;
+    }
+
+    public get setupStatus(): SyncSetupStatus {
+        if (!this._setupPhase) {
+            return SyncSetupStatuses.Pending;
+        }
+
+        if (this.setupCompleted) {
+            return SyncSetupStatuses.Completed;
+        }
+
+        if (this.status === SyncStatuses.Disconnected) {
+            return SyncSetupStatuses.Disconnected;
+        }
+
+        const setupBusy = this.setupRunning || this.status === SyncStatuses.Syncing;
+
+        if (this.setupPaused && !setupBusy) {
+            return SyncSetupStatuses.Paused;
+        }
+
+        if (this.status === SyncStatuses.Offline) {
+            return SyncSetupStatuses.Offline;
+        }
+
+        if (this.setupError && !setupBusy) {
+            return SyncSetupStatuses.Failed;
+        }
+
+        return SyncSetupStatuses.Syncing;
     }
 
     public get containerUrls(): Record<string, ModelContainerUrls> {

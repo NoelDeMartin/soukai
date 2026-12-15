@@ -56,6 +56,18 @@ export const SyncStatuses = {
 
 export type SyncStatus = (typeof SyncStatuses)[keyof typeof SyncStatuses];
 
+export const SyncSetupStatuses = {
+    Pending: 'pending',
+    Completed: 'completed',
+    Disconnected: SyncStatuses.Disconnected,
+    Offline: SyncStatuses.Offline,
+    Syncing: SyncStatuses.Syncing,
+    Paused: 'paused',
+    Failed: 'failed',
+} as const;
+
+export type SyncSetupStatus = (typeof SyncSetupStatuses)[keyof typeof SyncSetupStatuses];
+
 export interface SyncState extends SyncFailures {
     connected: boolean;
     online: boolean;
@@ -220,6 +232,10 @@ export default class SyncSession {
 
     public get setupError(): unknown {
         return this._setupError;
+    }
+
+    public get setupStatus(): SyncSetupStatus {
+        return this.service.setupStatus;
     }
 
     public isActive(): boolean {

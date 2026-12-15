@@ -8,6 +8,7 @@ import Post from 'soukai-bis/testing/stubs/Post';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
 import Sync from './Sync';
+import { SyncSetupStatuses } from './SyncSession';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
 import { connect, fakeSyncJob, postContainerUrls, state, session, storage, typeIndexes, user } from './testing/helpers';
 
@@ -590,5 +591,64 @@ describe('SyncSession setup', () => {
         expect(Sync.setupPhase).toBe('completed');
         expect(Sync.setupError).toBeNull();
         expect(state.setupError).toBeNull();
+    });
+
+    it('derives setupStatus across setup lifecycle states', async () => {
+        // Act - Pending
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
+            models: [{ model: Post, registration: true }],
+        });
+
+        // Assert - Pending
+        expect(Sync.setupStatus).toBe(SyncSetupStatuses.Pending);
+        expect(session.setupStatus).toBe(SyncSetupStatuses.Pending);
+
+        // Act - Failed
+        fakeSyncJob({
+            onRun: (job) => {
+                job.completed.catch(() => null);
+
+                throw new Error('Initial sync failed');
+            },
+        });
+        await session.setup();
+
+        // Assert - Failed
+        expect(Sync.setupStatus).toBe(SyncSetupStatuses.Failed);
+
+        // Act - Offline
+        session.setOnline(false);
+
+        // Assert - Offline
+        expect(Sync.setupStatus).toBe(SyncSetupStatuses.Offline);
+
+        // Act - Paused
+        await Sync.pauseSetup();
+
+        // Assert - Paused
+        expect(Sync.setupStatus).toBe(SyncSetupStatuses.Paused);
+
+        // Act - Disconnected
+        await session.disconnect();
+
+        // Assert - Disconnected
+        expect(Sync.setupStatus).toBe(SyncSetupStatuses.Disconnected);
+
+        // Act - Completed
+        vi.restoreAllMocks();
+        fakeSyncJob();
+
+        await connect({
+            setupPhase: 'migrated',
+            setupPaused: true,
+            containerUrls: { Post: postContainerUrls() },
+            models: [{ model: Post, registration: true }],
+        });
+        await session.setup();
+
+        // Assert - Completed
+        expect(Sync.setupStatus).toBe(SyncSetupStatuses.Completed);
     });
 });
