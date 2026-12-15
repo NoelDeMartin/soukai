@@ -23,7 +23,7 @@ export default class HasOneRelation<
     public async loadFromDocumentRDF(quads: Quad[], options: LoadFromDocumentRDFOptions = {}): Promise<void> {
         const localKey = this.parent.getAttribute(this.localKeyName);
         const allRelated = await this.relatedClass.fromRDF(quads).all(options);
-        const related = allRelated.find((model) => model.getAttribute(this.requireForeignKeyName()) === localKey);
+        const related = allRelated.find((model) => this.matchesForeignKey(model, localKey));
 
         this.related = related;
         this.documentModelsLoaded = true;
@@ -66,8 +66,6 @@ export default class HasOneRelation<
             return null;
         }
 
-        const foreignKeyName = this.requireForeignKeyName();
-
         if (this.usingSameDocument) {
             const documentUrl = this.parent.getDocumentUrl();
 
@@ -82,11 +80,11 @@ export default class HasOneRelation<
                 includeSoftDeleted: options.includeSoftDeleted,
             });
 
-            return relatedModels.find((model) => model.getAttribute(foreignKeyName) === localKey) ?? null;
+            return relatedModels.find((model) => this.matchesForeignKey(model, localKey)) ?? null;
         }
 
         const relatedModels = await this.loadAllRelatedModels(options);
 
-        return relatedModels.find((model) => model.getAttribute(foreignKeyName) === localKey) ?? null;
+        return relatedModels.find((model) => this.matchesForeignKey(model, localKey)) ?? null;
     }
 }

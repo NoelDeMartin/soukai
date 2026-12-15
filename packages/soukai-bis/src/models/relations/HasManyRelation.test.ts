@@ -302,4 +302,109 @@ describe('HasManyRelation', () => {
         await expect(author.relatedPosts.remove(loadedPost)).rejects.toThrow(InvalidAttributeError);
         expect(author.posts).toHaveLength(1);
     });
+
+    it('loads related models matching array foreign key', async () => {
+        // Arrange
+        const TaggedPostSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Article'],
+            fields: {
+                title: z.string(),
+                tagUrls: z.array(z.string()).default([]),
+            },
+        });
+        class TaggedPost extends TaggedPostSchema {}
+
+        const TagSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['DefinedTerm'],
+            fields: {
+                name: z.string(),
+            },
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                posts: hasMany('TaggedPost' as any, 'tagUrls'),
+            },
+        });
+        class Tag extends TagSchema {
+            declare public posts: TaggedPost[] | undefined;
+            declare public relatedPosts: HasManyRelation<Tag, TaggedPost, typeof TaggedPost>;
+        }
+
+        bootModels({ TaggedPost, Tag });
+
+        const solidTag = await Tag.create({ name: 'Solid' });
+        const rdfTag = await Tag.create({ name: 'RDF' });
+        const firstPost = await TaggedPost.create({
+            title: 'Intro to Solid',
+            tagUrls: [solidTag.requireUrl(), rdfTag.requireUrl()],
+        });
+        const secondPost = await TaggedPost.create({
+            title: 'Solid Apps',
+            tagUrls: [solidTag.requireUrl()],
+        });
+        await TaggedPost.create({
+            title: 'RDF Primer',
+            tagUrls: [rdfTag.requireUrl()],
+        });
+
+        // Act
+        await solidTag.loadRelation('posts');
+
+        // Assert
+        expect(solidTag.posts).toHaveLength(2);
+        expect(solidTag.posts?.map((post) => post.url)).toEqual(
+            expect.arrayContaining([firstPost.url, secondPost.url]),
+        );
+    });
+
+    it('loads related models matching array foreign key in the same document', async () => {
+        // Arrange
+        const SameDocTaggedPostSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Article'],
+            fields: {
+                title: z.string(),
+                tagUrls: z.array(z.string()).default([]),
+            },
+        });
+        class SameDocTaggedPost extends SameDocTaggedPostSchema {}
+
+        const SameDocTagSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['DefinedTerm'],
+            fields: {
+                name: z.string(),
+            },
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                posts: hasMany('SameDocTaggedPost' as any, 'tagUrls').usingSameDocument(),
+            },
+        });
+        class SameDocTag extends SameDocTagSchema {
+            declare public posts: SameDocTaggedPost[] | undefined;
+            declare public relatedPosts: HasManyRelation<SameDocTag, SameDocTaggedPost, typeof SameDocTaggedPost>;
+        }
+
+        bootModels({ SameDocTaggedPost, SameDocTag });
+
+        const tag = await SameDocTag.create({ name: 'Solid' });
+        const [firstPost, secondPost] = await tag.relatedPosts.create([
+            { title: 'Intro to Solid' },
+            { title: 'Solid Apps' },
+        ]);
+
+        // Act
+        const foundTag = await SameDocTag.findOrFail(tag.requireUrl());
+        const reloadedPosts = await foundTag.loadRelation('posts');
+
+        // Assert
+        expect(foundTag.posts).toHaveLength(2);
+        expect(foundTag.posts?.map((post) => post.url)).toEqual(
+            expect.arrayContaining([firstPost!.url, secondPost!.url]),
+        );
+        expect(reloadedPosts.map((post) => post.url)).toEqual(
+            expect.arrayContaining([firstPost!.url, secondPost!.url]),
+        );
+    });
 });

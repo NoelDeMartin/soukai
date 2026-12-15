@@ -57,7 +57,6 @@ export default class HasManyRelation<
 
     protected async loadRelatedModels(options: RelationLoadOptions = {}): Promise<Related[]> {
         const localKey = this.parent.getAttribute(this.localKeyName);
-        const foreignKeyName = this.requireForeignKeyName();
 
         if (!localKey) {
             return [];
@@ -77,12 +76,12 @@ export default class HasManyRelation<
                 includeSoftDeleted: options.includeSoftDeleted,
             });
 
-            return relatedModels.filter((model) => model.getAttribute(foreignKeyName) === localKey);
+            return relatedModels.filter((model) => this.matchesForeignKey(model, localKey));
         }
 
         const relatedModels = await this.loadAllRelatedModels(options);
 
-        return relatedModels.filter((model) => model.getAttribute(foreignKeyName) === localKey);
+        return relatedModels.filter((model) => this.matchesForeignKey(model, localKey));
     }
 
     protected async loadRelatedModelsFromDocumentRDF(
@@ -92,6 +91,6 @@ export default class HasManyRelation<
         const localKey = this.parent.getAttribute(this.localKeyName);
         const allRelated = await this.relatedClass.fromRDF(quads).all(options);
 
-        return allRelated.filter((model) => model.getAttribute(this.requireForeignKeyName()) === localKey);
+        return allRelated.filter((model) => this.matchesForeignKey(model, localKey));
     }
 }

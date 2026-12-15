@@ -83,8 +83,19 @@ export default class HasRelation<
         }
     }
 
-    protected validateClearForeignAttributes(
+    protected matchesForeignKey(
         this: Relation<Parent, Related, RelatedClass, ForeignKeyName>,
+        model: Related,
+        localKey: unknown,
+    ): boolean {
+        const foreignValue = model.getAttribute(this.requireForeignKeyName());
+
+        return Array.isArray(foreignValue) ? foreignValue.includes(localKey) : foreignValue === localKey;
+    }
+
+    protected validateClearForeignAttributes(
+        this: Relation<Parent, Related, RelatedClass, ForeignKeyName> &
+            HasRelation<Parent, Related, RelatedClass, ForeignKeyName>,
         models: Related[],
         options: DetachOptions = {},
     ): void {
@@ -97,12 +108,7 @@ export default class HasRelation<
         const foreignKeyName = this.requireForeignKeyName();
 
         for (const model of models) {
-            const foreignValue = model.getAttribute(foreignKeyName);
-            const isReferencingParent = Array.isArray(foreignValue)
-                ? foreignValue.includes(foreignKey)
-                : foreignValue === foreignKey;
-
-            if (isReferencingParent) {
+            if (this.matchesForeignKey(model, foreignKey)) {
                 validateForeignKeysRemoval(model, foreignKeyName, [foreignKey]);
             }
         }

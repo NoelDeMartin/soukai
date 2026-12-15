@@ -45,7 +45,6 @@ Write this page. Some breaking changes to cover:
 :::
 
 ::: warning TODO (Functionality not yet migrated / to look into)
-- Match array foreign keys in `HasOneRelation` and `HasManyRelation` `load()` / `loadFromDocumentRDF()` (for inverse `belongsToMany` relations).
 - Document overwrite (`$overwrite` / `overwriteDocument()`) support in `Engine` / `SolidEngine`.
 - Serialization options (`ids`, `timestamps`, `history`) in `toJsonLD()` and `toTurtle()`.
 - Exposing WAC ACL URL metadata (`aclUrl`, `effectiveACLUrl`, `isDocumentACL()`) in `ModelPermissions`.

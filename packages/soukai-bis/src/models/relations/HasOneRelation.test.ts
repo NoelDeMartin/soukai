@@ -454,4 +454,90 @@ describe('HasOneRelation', () => {
         await expect(parent.relatedChild.remove()).rejects.toThrow(InvalidAttributeError);
         expect(parent.child).toBe(child);
     });
+
+    it('loads related model matching array foreign key', async () => {
+        // Arrange
+        const OwnerSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Person'],
+            fields: {
+                name: z.string(),
+                itemUrls: z.array(z.string()).default([]),
+            },
+        });
+        class Owner extends OwnerSchema {}
+
+        const OwnedItemSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Thing'],
+            fields: {
+                name: z.string(),
+            },
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                owner: hasOne('Owner' as any, 'itemUrls'),
+            },
+        });
+        class OwnedItem extends OwnedItemSchema {
+            declare public owner: Owner | undefined;
+            declare public relatedOwner: HasOneRelation<OwnedItem, Owner, typeof Owner>;
+        }
+
+        bootModels({ Owner, OwnedItem });
+
+        const otherItem = await OwnedItem.create({ name: 'Other' });
+        const item = await OwnedItem.create({ name: 'Target' });
+        await Owner.create({ name: 'Bob', itemUrls: [otherItem.requireUrl()] });
+        const alice = await Owner.create({ name: 'Alice', itemUrls: [otherItem.requireUrl(), item.requireUrl()] });
+
+        // Act
+        await item.loadRelation('owner');
+
+        // Assert
+        expect(item.owner).toBeInstanceOf(Owner);
+        expect(item.owner?.url).toBe(alice.url);
+    });
+
+    it('loads related model matching array foreign key in the same document', async () => {
+        // Arrange
+        const SameDocOwnerSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Person'],
+            fields: {
+                name: z.string(),
+                itemUrls: z.array(z.string()).default([]),
+            },
+        });
+        class SameDocOwner extends SameDocOwnerSchema {}
+
+        const SameDocOwnedItemSchema = defineSchema({
+            rdfContexts: { default: 'https://schema.org/' },
+            rdfClasses: ['Thing'],
+            fields: {
+                name: z.string(),
+            },
+            relations: {
+                // oxlint-disable-next-line typescript/no-explicit-any
+                owner: hasOne('SameDocOwner' as any, 'itemUrls').usingSameDocument(),
+            },
+        });
+        class SameDocOwnedItem extends SameDocOwnedItemSchema {
+            declare public owner: SameDocOwner | undefined;
+            declare public relatedOwner: HasOneRelation<SameDocOwnedItem, SameDocOwner, typeof SameDocOwner>;
+        }
+
+        bootModels({ SameDocOwner, SameDocOwnedItem });
+
+        const item = await SameDocOwnedItem.create({ name: 'Target' });
+        const owner = await item.relatedOwner.create({ name: 'Alice', itemUrls: [fakeResourceUrl()] });
+
+        // Act
+        const foundItem = await SameDocOwnedItem.findOrFail(item.requireUrl());
+        const reloadedOwner = await foundItem.loadRelation('owner');
+
+        // Assert
+        expect(foundItem.owner).toBeInstanceOf(SameDocOwner);
+        expect(foundItem.owner?.url).toBe(owner.url);
+        expect(reloadedOwner?.url).toBe(owner.url);
+    });
 });
