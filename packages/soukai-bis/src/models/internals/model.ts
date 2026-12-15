@@ -5,6 +5,9 @@ import type Model from 'soukai-bis/models/Model';
 import type { Schema } from 'soukai-bis/models/schema';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
+import { createDefaultSchema } from './schema';
+
+let baseModelSchema: Schema | null = null;
 const originalSchemas = new WeakMap<ModelConstructor, Schema | null>();
 
 export const remoteModels = new WeakMap<ModelConstructor, ModelConstructor>();
@@ -18,6 +21,14 @@ export const MODEL_TIMESTAMPS_MARKER: unique symbol = Symbol('modelTimestampsMar
 export const SCHEMA: unique symbol = Symbol('schema');
 
 export function getSchema(modelClass: ModelConstructor): Schema {
+    if (!modelClass[SCHEMA]) {
+        if (Object.hasOwn(modelClass, CLASS_MARKER)) {
+            return (baseModelSchema ??= createDefaultSchema());
+        }
+
+        modelClass[SCHEMA] = createDefaultSchema();
+    }
+
     return modelClass[SCHEMA];
 }
 

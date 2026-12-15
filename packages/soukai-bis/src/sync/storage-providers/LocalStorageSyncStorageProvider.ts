@@ -3,9 +3,10 @@ import { restoreSyncSource, serializeSyncSource } from 'soukai-bis/jobs/sync/sou
 import type { SyncSource, SerializedSyncSource } from 'soukai-bis/jobs/sync/sources';
 import { getNamespace } from 'soukai-bis/lib/namespace';
 import type { ModelContainerUrls } from 'soukai-bis/sync/concerns/container-urls';
-import type { SyncSetupState, SyncStorageProvider } from 'soukai-bis/sync/Sync';
+import type { SetupContainerUrls } from 'soukai-bis/sync/concerns/setup';
+import type { SyncPersistedState, SyncSetupPhase, SyncStorageProvider } from 'soukai-bis/sync/Sync';
 
-type SyncStateKey = 'setupState' | 'containerUrls' | 'sources';
+type SyncStateKey = keyof SyncPersistedState;
 
 export interface LocalStorageSyncStorageProviderOptions {
     namespace?: string;
@@ -18,27 +19,63 @@ export default class LocalStorageSyncStorageProvider implements SyncStorageProvi
         this.namespace = options.namespace ?? `${getNamespace()}-sync`;
     }
 
-    public getSetupState(): SyncSetupState | null {
-        const setupState = this.get<unknown>('setupState', null);
-
-        return setupState === 'migrated' || setupState === 'completed' ? setupState : null;
+    public getState(): SyncPersistedState {
+        return {
+            setupPhase: this.getSetupPhase(),
+            setupPaused: this.getSetupPaused(),
+            setupContainerUrls: this.getSetupContainerUrls(),
+            containerUrls: this.getContainerUrls(),
+            sources: this.getSources(),
+        };
     }
 
-    public setSetupState(setupState: SyncSetupState | null): void {
-        this.set('setupState', setupState);
+    public setState(state: Partial<SyncPersistedState>): void {
+        if (state.setupPhase !== undefined) {
+            this.set('setupPhase', state.setupPhase);
+        }
+
+        if (state.setupPaused !== undefined) {
+            this.set('setupPaused', state.setupPaused);
+        }
+
+        if (state.setupContainerUrls !== undefined) {
+            this.set('setupContainerUrls', state.setupContainerUrls);
+        }
+
+        if (state.containerUrls !== undefined) {
+            this.set('containerUrls', state.containerUrls);
+        }
+
+        if (state.sources !== undefined) {
+            this.set('sources', state.sources.map(serializeSyncSource));
+        }
     }
 
-    public getContainerUrls(): Record<string, ModelContainerUrls> {
+    private getSetupPhase(): SyncSetupPhase | null {
+        const setupPhase = this.get<unknown>('setupPhase', null);
+
+        return setupPhase === 'started' || setupPhase === 'migrated' || setupPhase === 'completed' ? setupPhase : null;
+    }
+
+    private getSetupPaused(): boolean {
+        const setupPaused = this.get<unknown>('setupPaused', false);
+
+        return typeof setupPaused === 'boolean' ? setupPaused : false;
+    }
+
+    private getSetupContainerUrls(): SetupContainerUrls | null {
+        const setupContainerUrls = this.get<unknown>('setupContainerUrls', null);
+
+        return isPlainObject(setupContainerUrls) ? (setupContainerUrls as SetupContainerUrls) : null;
+    }
+
+    private getContainerUrls(): Record<string, ModelContainerUrls> {
         const containerUrls = this.get<Record<string, ModelContainerUrls>>('containerUrls', {});
 
         return isPlainObject(containerUrls) ? containerUrls : {};
     }
 
-    public setContainerUrls(containerUrls: Record<string, ModelContainerUrls>): void {
-        this.set('containerUrls', containerUrls);
-    }
-
-    public getSources(): SyncSource[] {
+    private getSources(): SyncSource[] {
         const sources = this.get<SerializedSyncSource[]>('sources', []);
 
         if (!Array.isArray(sources)) {
@@ -57,10 +94,6 @@ export default class LocalStorageSyncStorageProvider implements SyncStorageProvi
                 }
             }),
         );
-    }
-
-    public setSources(sources: SyncSource[]): void {
-        this.set('sources', sources.map(serializeSyncSource));
     }
 
     private get<T>(key: SyncStateKey, defaultValue: T): T {

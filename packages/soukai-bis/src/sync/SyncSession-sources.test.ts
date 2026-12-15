@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import Sync from './Sync';
 import SyncSession from './SyncSession';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
-import { connect, fakeSyncJob, postContainerUrls, properties, session, storage } from './testing/helpers';
+import { connect, fakeSyncJob, postContainerUrls, session, state, storage } from './testing/helpers';
 
 describe('SyncSession sources', () => {
     const source: SyncSource = { containerUrl: 'https://bob.example/posts/', models: [Post] };
@@ -128,8 +128,8 @@ describe('SyncSession sources', () => {
         // Assert
         await session.refreshLocalChanges();
 
-        expect(properties.containerUrls?.Post?.unlisted).toEqual([]);
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.containerUrls?.Post?.unlisted).toEqual([]);
+        expect(state.localChangesCount).toBe(1);
     });
 
     it('removes sources discarding unsynced changes', async () => {
@@ -147,7 +147,7 @@ describe('SyncSession sources', () => {
         // Assert
         await expect(requireEngine().readDocumentIfExists(externalPost.requireDocumentUrl())).resolves.toBeNull();
         await expect(requireEngine().readDocumentIfExists(ownPost.requireDocumentUrl())).resolves.not.toBeNull();
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
         expect(Sync.sources).toEqual([]);
     });
 
@@ -195,7 +195,7 @@ describe('SyncSession sources', () => {
 
         // Assert
         await expect(requireEngine().readDocumentIfExists(post.requireDocumentUrl())).resolves.not.toBeNull();
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
         expect(Sync.sources).toEqual([]);
     });
 
@@ -213,7 +213,7 @@ describe('SyncSession sources', () => {
 
         // Assert
         await expect(requireEngine().readDocumentIfExists(post.requireDocumentUrl())).resolves.not.toBeNull();
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
     });
 
     it.each([
@@ -238,7 +238,7 @@ describe('SyncSession sources', () => {
 
         // Assert
         await expect(requireEngine().readDocumentIfExists(post.requireDocumentUrl())).resolves.not.toBeNull();
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
         expect(Sync.sources).toEqual([]);
     });
 
@@ -257,7 +257,7 @@ describe('SyncSession sources', () => {
 
         // Assert
         await expect(requireEngine().readDocumentIfExists(post.requireDocumentUrl())).resolves.not.toBeNull();
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
         expect(Sync.sources).toEqual([nestedSource]);
     });
 
@@ -328,7 +328,31 @@ describe('SyncSession sources', () => {
         await expect(
             requireEngine().readDocumentIfExists((pulledPost as unknown as Post).requireDocumentUrl()),
         ).resolves.toBeNull();
-        expect(properties.localChangesCount).toBe(0);
+        expect(state.localChangesCount).toBe(0);
         expect(Sync.sources).toEqual([]);
+    });
+
+    it('emits onDocumentDeleted when removing container and instance sources', async () => {
+        // Arrange
+        const deletedUrls: string[] = [];
+
+        Sync.listeners.add({ onDocumentDeleted: (url) => deletedUrls.push(url) });
+
+        await connect();
+
+        const containerPost = await new Post({ title: 'Container' }).save({ containerUrl: source.containerUrl });
+        const instancePost = await new Post({ title: 'Instance' }).save({ containerUrl: 'https://carol.example/p/' });
+        const instanceSource: SyncSource = { instanceUrl: instancePost.requireUrl(), models: [Post] };
+
+        await Sync.addSource(source);
+        await Sync.addSource(instanceSource);
+
+        // Act
+        await Sync.removeSource(source);
+        await Sync.removeSource(instanceSource);
+
+        // Assert
+        expect(deletedUrls).toContain(containerPost.requireDocumentUrl());
+        expect(deletedUrls).toContain(instancePost.requireDocumentUrl());
     });
 });

@@ -9,16 +9,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 
 import Sync from './Sync';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
-import {
-    connect,
-    fakeSyncJob,
-    postContainerUrls,
-    properties,
-    session,
-    storage,
-    typeIndexes,
-    user,
-} from './testing/helpers';
+import { connect, fakeSyncJob, postContainerUrls, state, session, storage, typeIndexes, user } from './testing/helpers';
 
 describe('SyncSession setup', () => {
     it('skips the migration when connecting without local models', async () => {
@@ -26,8 +17,8 @@ describe('SyncSession setup', () => {
         await connect();
 
         // Assert
-        expect(properties.setupState).toBe('migrated');
-        expect(storage.setupState).toBe('migrated');
+        expect(state.setupPhase).toBe('migrated');
+        expect(storage.setupPhase).toBe('migrated');
         expect(Sync.setupCompleted).toBe(false);
     });
 
@@ -39,11 +30,11 @@ describe('SyncSession setup', () => {
         // Act
         await connect({
             models: [{ model: Post, registration: true }],
-            storageProvider: new FakeSyncStorageProvider({ setupState: 'completed' }),
+            storageProvider: new FakeSyncStorageProvider({ setupPhase: 'completed' }),
         });
 
         // Assert
-        expect(properties.setupState).toBe('completed');
+        expect(state.setupPhase).toBe('completed');
     });
 
     it('requires setup when connecting with local models', async () => {
@@ -55,7 +46,7 @@ describe('SyncSession setup', () => {
         await connect({ models: [{ model: Post, registration: true }] });
 
         // Assert
-        expect(properties.setupState).toBeNull();
+        expect(state.setupPhase).toBeNull();
     });
 
     it('migrates local models to registered containers and runs initial sync', async () => {
@@ -76,12 +67,12 @@ describe('SyncSession setup', () => {
         // Assert
         const posts = await Post.all();
 
-        expect(properties.setupState).toBe('completed');
-        expect(storage.setupState).toBe('completed');
+        expect(state.setupPhase).toBe('completed');
+        expect(storage.setupPhase).toBe('completed');
         expect(onRun).toHaveBeenCalledOnce();
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
         expect(session.requireRemoteContainerUrl(Post)).toEqual('https://alice.example/blog/');
-        expect(properties.containerUrls).toEqual({
+        expect(state.containerUrls).toEqual({
             Post: postContainerUrls({
                 default: 'https://alice.example/blog/',
                 registered: ['https://alice.example/blog/'],
@@ -157,8 +148,8 @@ describe('SyncSession setup', () => {
         const posts = await Post.all();
 
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/articles/');
-        expect(properties.containerUrls?.Post?.default).toEqual('https://alice.example/articles/');
-        expect(properties.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
+        expect(state.containerUrls?.Post?.default).toEqual('https://alice.example/articles/');
+        expect(state.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
         expect(posts[0]?.url.startsWith('https://alice.example/articles/')).toBe(true);
     });
 
@@ -241,7 +232,7 @@ describe('SyncSession setup', () => {
         });
         await session.setup();
 
-        expect(properties.setupState).toBe('migrated');
+        expect(state.setupPhase).toBe('migrated');
 
         vi.restoreAllMocks();
 
@@ -256,8 +247,8 @@ describe('SyncSession setup', () => {
         // Assert
         expect(migrateRun).not.toHaveBeenCalled();
         expect(onSyncRun).toHaveBeenCalledOnce();
-        expect(properties.setupState).toBe('completed');
-        expect(storage.setupState).toBe('completed');
+        expect(state.setupPhase).toBe('completed');
+        expect(storage.setupPhase).toBe('completed');
     });
 
     it('waits for running setups when disconnecting', async () => {
@@ -283,8 +274,8 @@ describe('SyncSession setup', () => {
         const posts = await Post.all();
 
         expect(session.connected).toBe(false);
-        expect(Sync.setupState).toBeNull();
-        expect(properties.setupState).toBeNull();
+        expect(Sync.setupPhase).toBe('started');
+        expect(state.setupPhase).toBe('started');
         expect(posts[0]?.url.startsWith('local://')).toBe(true);
     });
 
@@ -306,7 +297,7 @@ describe('SyncSession setup', () => {
 
         // Assert
         expect(session.connected).toBe(false);
-        expect(properties.setupState).toBeNull();
+        expect(state.setupPhase).toBe('started');
     });
 
     it('finds type indexes from the user profile by default', async () => {
@@ -340,7 +331,7 @@ describe('SyncSession setup', () => {
 
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
-        expect(properties.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
+        expect(state.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
     });
 
     it('migrates local models to the registration path when they are not registered', async () => {
@@ -357,7 +348,7 @@ describe('SyncSession setup', () => {
 
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/articles/');
-        expect(properties.containerUrls).toEqual({
+        expect(state.containerUrls).toEqual({
             Post: postContainerUrls({ default: 'https://alice.example/articles/' }),
         });
     });
@@ -426,5 +417,178 @@ describe('SyncSession setup', () => {
         // Assert
         expect(containerUrls).toEqual({});
         expect(findTypeIndexes).not.toHaveBeenCalled();
+    });
+
+    it('normalizes and persists setup container urls', async () => {
+        // Arrange
+        fakeSyncJob({
+            onRun: (job) => {
+                job.completed.catch(() => null);
+
+                throw new Error('Sync failed');
+            },
+        });
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes(),
+            models: [{ model: Post, registration: true }],
+        });
+
+        // Act
+        await session.setup({ containerUrls: { Post: '  https://alice.example/articles  ', Empty: '   ' } });
+
+        // Assert
+        expect(Sync.setupOngoing).toBe(true);
+        expect(Sync.setupContainerUrls).toEqual({ Post: 'https://alice.example/articles/' });
+        expect(storage.setupContainerUrls).toEqual({ Post: 'https://alice.example/articles/' });
+        expect(Post.defaultContainerUrl).toEqual('https://alice.example/articles/');
+    });
+
+    it('pauses and resumes setup', async () => {
+        // Arrange
+        const onRun = vi.fn();
+
+        fakeSyncJob({ onRun });
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupPhase: 'migrated',
+            models: [{ model: Post, registration: true }],
+        });
+
+        // Act - pause
+        await Sync.pauseSetup();
+        await session.synchronize();
+        await session.resumeSetup();
+
+        // Assert - paused
+        expect(Sync.setupPaused).toBe(true);
+        expect(storage.setupPaused).toBe(true);
+        expect(onRun).not.toHaveBeenCalled();
+
+        // Act - explicit setup clears pause
+        await session.setup();
+
+        // Assert - completed
+        expect(Sync.setupPaused).toBe(false);
+        expect(Sync.setupCompleted).toBe(true);
+        expect(onRun).toHaveBeenCalledOnce();
+    });
+
+    it('resumes setup automatically on connect and when coming back online', async () => {
+        // Arrange
+        const onRun = vi.fn();
+        let onlineListener: ((online: boolean) => unknown) | undefined;
+
+        fakeSyncJob({ onRun });
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupPhase: 'migrated',
+            resumeSetupOnConnect: true,
+            networkConnectionManager: {
+                isOnline: () => false,
+                listen: (listener) => {
+                    onlineListener = listener;
+
+                    return () => {};
+                },
+            },
+            models: [{ model: Post, registration: true }],
+        });
+
+        expect(onRun).not.toHaveBeenCalled();
+
+        // Act
+        onlineListener?.(true);
+
+        await vi.waitFor(() => expect(Sync.setupCompleted).toBe(true));
+
+        // Assert
+        expect(onRun).toHaveBeenCalledOnce();
+    });
+
+    it('tracks setup errors and rejects setup calls', async () => {
+        // Arrange
+        const migrationError = new Error('Migration failed');
+
+        vi.spyOn(MigrateLocalUrlsJob.prototype as unknown as { run(): Promise<void> }, 'run').mockImplementationOnce(
+            function (this: MigrateLocalUrlsJob) {
+                this.completed.catch(() => null);
+
+                return Promise.reject(migrationError);
+            },
+        );
+
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes(),
+            models: [{ model: Post, registration: true }],
+        });
+
+        // Act & Assert
+        await expect(session.setup()).rejects.toThrow(migrationError);
+        expect(Sync.setupRunning).toBe(false);
+        expect(Sync.setupError).toBe(migrationError);
+        expect(state.setupError).toBe(migrationError);
+    });
+
+    it('resets setupRunning when persisting setup start fails', async () => {
+        // Arrange
+        const storageError = new Error('Storage failed');
+
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes(),
+            models: [{ model: Post, registration: true }],
+        });
+
+        vi.spyOn(storage, 'setState').mockRejectedValueOnce(storageError);
+
+        // Act & Assert
+        await expect(session.setup()).rejects.toThrow(storageError);
+        expect(Sync.setupRunning).toBe(false);
+        expect(state.setupRunning).toBe(false);
+        expect(Sync.setupError).toBe(storageError);
+        expect(state.setupError).toBe(storageError);
+    });
+
+    it('records setupError when the first sync fails and clears it once setup completes', async () => {
+        // Arrange
+        const syncError = new Error('Initial sync failed');
+
+        fakeSyncJob({
+            onRun: (job) => {
+                job.completed.catch(() => null);
+
+                throw syncError;
+            },
+        });
+
+        await Post.create({ title: 'Offline' });
+        await connect({
+            findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
+            models: [{ model: Post, registration: true }],
+        });
+
+        // Act
+        await session.setup();
+
+        // Assert - failed first sync
+        expect(Sync.setupPhase).toBe('migrated');
+        expect(Sync.setupRunning).toBe(false);
+        expect(Sync.setupError).toBe(syncError);
+        expect(state.setupError).toBe(syncError);
+
+        // Act - retry succeeds
+        vi.restoreAllMocks();
+        fakeSyncJob();
+
+        await session.setup();
+
+        // Assert - cleared
+        expect(Sync.setupPhase).toBe('completed');
+        expect(Sync.setupError).toBeNull();
+        expect(state.setupError).toBeNull();
     });
 });

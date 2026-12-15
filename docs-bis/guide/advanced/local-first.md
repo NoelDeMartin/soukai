@@ -84,26 +84,43 @@ You can use the `Sync` service to manage the synchronization lifecycle.
 
 ### Configuration
 
-First, you'll need to configure a local engine as the default, and boot the Sync service to manage the lifecycle in the background:
+First, declare how your models synchronize using the `static sync` property:
+
+```ts
+import Model from './Task.schema';
+
+export default class Task extends Model {
+    public static sync = true;
+}
+```
+
+The `static sync` property accepts:
+
+- `undefined` (default): Synchronize the model without registering it in the type index (useful for models stored inside other models' documents).
+- `true`: Synchronize the model and register its container in the user's type indexes.
+- `false`: Do not synchronize the model at all.
+- An object (or `defineSync({ ... })`) with the following options:
+    - `path`: The path of the container, relative to the user's storage. Defaults to the [default container name](../core-concepts/models.md#containers) of the model.
+    - `public`: Whether to register the container in the public type index (defaults to `false`, using the private type index).
+    - `singleton`: Register each model individually (`mode: 'instance'`) instead of its container.
+    - `files`: Files aren't synchronized by default. Pass `true`, a strategy (`FilesSyncStrategies.Container` or `FilesSyncStrategies.Document`), a config object, or an array of config objects. Only file metadata is stored locally unless `availableOffline: true` is set.
+
+`static sync` is not inherited by subclasses—each model class must declare its own `static sync` if it should be registered or excluded.
+
+Then configure a local engine as the default, boot your models, and boot the `Sync` service (all synced models must be booted before calling `Sync.boot()`):
 
 ```ts
 setEngine(new IndexedDBEngine());
+bootModels({ Task });
 
 await Sync.boot({
-    models: [{ model: Task, registration: true }],
     storageProvider: new LocalStorageSyncStorageProvider(),
 });
 ```
 
-Each model accepts the following options:
+You can also pass `models` explicitly to `Sync.boot()` if you want to override automatic model discovery.
 
-- `registration`: Registers the model in the user's type indexes, where its containers will be discovered from. It can also be an object with the following settings:
-    - `path`: The path of the container, relative to the user's storage. Defaults to the [default container name](../core-concepts/models.md#containers) of the model.
-    - `public`: Whether to register the container in the public type index (defaults to `false`, using the private type index).
-    - `mode`: Use `'container'` (the default) to register the container where the models are stored, or `'instance'` to register each model individually.
-- `files`: Files aren't synchronized by default, so you can use this option to sync files in the model's containers (`FilesSyncStrategies.Container`) or linked in some of its fields (`FilesSyncStrategies.Document`). Only their metadata is stored locally, unless you use the `availableOffline` option.
-
-The `storageProvider` is where the service persists its state between sessions, such as whether the user has completed the [setup](#connecting-setup), which containers are used by each model, and any [sources](#sources) you've added. You can use the built-in `LocalStorageSyncStorageProvider` to keep data in `localStorage`, or write your own by implementing the `SyncStorageProvider` interface.
+The `storageProvider` is where the service persists its state between sessions, such as the [setup](#connecting-setup) progress, which containers are used by each model, and any [sources](#sources) you've added. You can use the built-in `LocalStorageSyncStorageProvider` to keep data in `localStorage`, or write your own by implementing the `SyncStorageProvider` interface (`getState()` and `setState()`).
 
 ### Connecting & Setup
 
@@ -125,9 +142,11 @@ You can trigger this process using the `setup()` method:
 await session.setup();
 ```
 
-If the user didn't create any data before connecting, there's nothing to rewrite, so the first phase will be completed automatically when connecting. Otherwise, it's up to you to decide when to call `setup()`. If the setup is interrupted after migrating local urls (for example, if the first synchronization fails or the device is offline), calling `setup()` again will skip the migration and resume directly from the synchronization phase.
+If the user didn't create any data before connecting, there's nothing to rewrite, so `connect()` completes the migration phase automatically and (since `resumeSetupOnConnect` defaults to `true`) immediately starts the initial synchronization. If the user does have local data—or if you pass `resumeSetupOnConnect: false`—it's up to you to decide when to call `setup()`. Calling `setup()` while a setup is already running returns the in-flight promise and ignores any new options. If the setup is interrupted after migrating local urls (for example, if the first synchronization fails or the device is offline), calling `setup()` again will skip the migration and resume directly from the synchronization phase.
 
-The setup will be completed once the first synchronization succeeds. This can take a while if the POD already has a lot of data, so you may want to block the application until it's done. You can check the progress using `Sync.setupState`, which will be `null` until local urls have been migrated, `'migrated'` until the first synchronization succeeds, and `'completed'` afterwards. You can also use the `Sync.localUrlsMigrated` and `Sync.setupCompleted` helpers.
+The setup will be completed once the first synchronization succeeds. This can take a while if the POD already has a lot of data, so you may want to block the application until it's done. You can check the progress using `Sync.setupPhase`, which will be `null` before setup starts, `'started'` during migration, `'migrated'` until the first synchronization succeeds, and `'completed'` afterwards. You can also use the `Sync.setupOngoing`, `Sync.localUrlsMigrated`, `Sync.setupCompleted`, `Sync.setupPaused`, `Sync.setupRunning`, and `Sync.setupError` helpers.
+
+Ongoing setups are automatically resumed when connecting (unless `resumeSetupOnConnect: false` is passed) and when coming back online. You can also call `session.resumeSetup()` manually, or pause an ongoing setup with `Sync.pauseSetup()`. Calling `Sync.pauseSetup()` cancels any active synchronization job; if local url migration is currently in progress, the pause takes effect once migration finishes and skips the initial synchronization step.
 
 ### Synchronizing
 
@@ -139,7 +158,7 @@ await session.synchronize();
 
 This will pull changes from the POD into the local engine, push local changes to the POD, and merge the CRDT operations of documents modified in both places. It will also register the containers of your models in the user's type indexes, if they aren't registered already.
 
-Once the setup is completed, local changes will also be synchronized automatically in the background. You can disable this with the `autoPush` option when connecting, or calling `session.setAutoPush(false)`. By default, pushes are debounced by 1000ms; you can customize this with the `autoPushDelay` option or `session.setAutoPushDelay()`.
+Once the setup is completed, local changes will also be synchronized automatically in the background. You can disable this with the `autoPush` option when connecting, or calling `session.setAutoPush(false)`. By default, pushes are debounced by 1000ms; you can customize this with the `autoPushDelay` option or `session.setAutoPushDelay()`. You can also configure periodic polling with `pollingInterval` (in milliseconds) or `session.setPollingInterval()`, and defer automatic pushes and polling during batch operations with `Sync.withDeferredSync()`.
 
 #### Sources
 
@@ -170,13 +189,14 @@ This will cancel any synchronization in progress, and the `reset` option will re
 
 ### State & updates
 
-You can use the `Sync` service to check the state that's persisted between sessions, such as `setupState`, `containerUrls`, and `sources`, as well as the active `session` (which will be `null` when disconnected).
+You can use the `Sync` service to check the state that's persisted between sessions, such as `setupPhase`, `setupPaused`, `setupContainerUrls`, `containerUrls`, and `sources`, as well as `status`, `localChangesCount`, and the active `session` (which will be `null` when disconnected).
 
 Sessions have their own state, which you can use to show the synchronization status in your application:
 
 - `connected`: Whether the session has finished connecting.
-- `online`: Whether the device is online, using `navigator.onLine` by default. You can update it with `setOnline()`.
+- `online`: Whether the device is online, tracked via `BrowserNetworkConnectionManager` (or a custom `networkConnectionManager`) by default. You can also update it with `setOnline()`.
 - `syncing`: Whether a synchronization is in progress.
+- `status`: Summary status (`'disconnected'`, `'offline'`, `'online'`, or `'syncing'`).
 - `localChangesCount`: The number of local changes that haven't been pushed yet.
 - `error`: The error of the last synchronization, if it failed.
 - `failedDocuments` and `failedFiles`: The documents and files that couldn't be synchronized in the last synchronization, indexed by url (see [Errors](#errors)).
@@ -187,7 +207,8 @@ In order to be notified when any of these change, you can pass listeners when co
 await Sync.connect({
     user: userProfile,
     onUpdated: (changes) => console.log('Session updated', changes),
-    onSyncCompleted: ({ cancelled, error }) => console.log('Sync completed', { cancelled, error }),
+    onSyncCompleted: ({ cancelled, error, registrationError, failures }) =>
+        console.log('Sync completed', { cancelled, error, registrationError, failures }),
 });
 ```
 

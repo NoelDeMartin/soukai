@@ -4,18 +4,18 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import Sync from './Sync';
 import { connect, fakeSyncJob, postContainerUrls, session } from './testing/helpers';
 
-describe('Sync deferred auto push', () => {
+describe('Sync deferred sync', () => {
     it('defers auto push until the operation finishes', async () => {
         // Arrange
         const synchronize = await setupAutoPush();
 
         // Act
-        const result = await Sync.withDeferredAutoPush(async () => {
+        const result = await Sync.withDeferredSync(async () => {
             await Post.create({ title: 'Deferred' });
             await session.refreshLocalChanges();
             await vi.advanceTimersByTimeAsync(1000);
 
-            expect(Sync.autoPushDeferred).toBe(true);
+            expect(Sync.syncDeferred).toBe(true);
             expect(synchronize).not.toHaveBeenCalled();
 
             return 'done';
@@ -25,7 +25,7 @@ describe('Sync deferred auto push', () => {
 
         // Assert
         expect(result).toEqual('done');
-        expect(Sync.autoPushDeferred).toBe(false);
+        expect(Sync.syncDeferred).toBe(false);
         expect(synchronize).toHaveBeenCalledOnce();
     });
 
@@ -37,7 +37,7 @@ describe('Sync deferred auto push', () => {
         await session.refreshLocalChanges();
 
         // Act
-        await Sync.withDeferredAutoPush(async () => {
+        await Sync.withDeferredSync(async () => {
             await vi.advanceTimersByTimeAsync(1000);
 
             expect(synchronize).not.toHaveBeenCalled();
@@ -55,7 +55,7 @@ describe('Sync deferred auto push', () => {
 
         // Act
         await expect(
-            Sync.withDeferredAutoPush(async () => {
+            Sync.withDeferredSync(async () => {
                 await Post.create({ title: 'Partial' });
                 await session.refreshLocalChanges();
 
@@ -66,7 +66,7 @@ describe('Sync deferred auto push', () => {
         await vi.advanceTimersByTimeAsync(1000);
 
         // Assert
-        expect(Sync.autoPushDeferred).toBe(false);
+        expect(Sync.syncDeferred).toBe(false);
         expect(synchronize).toHaveBeenCalledOnce();
     });
 
@@ -74,16 +74,16 @@ describe('Sync deferred auto push', () => {
         // Arrange
         await setupAutoPush();
 
-        vi.spyOn(session, 'refreshLocalChanges').mockRejectedValueOnce(new Error('Refresh failed'));
+        vi.spyOn(Sync.requireInstance(), 'refreshLocalChanges').mockRejectedValueOnce(new Error('Refresh failed'));
 
         // Act & Assert
         await expect(
-            Sync.withDeferredAutoPush(() => {
+            Sync.withDeferredSync(() => {
                 throw new Error('Operation failed');
             }),
         ).rejects.toThrow('Operation failed');
 
-        expect(Sync.autoPushDeferred).toBe(false);
+        expect(Sync.syncDeferred).toBe(false);
     });
 
     it('does not trigger auto push after deferring when autoPush is disabled', async () => {
@@ -91,7 +91,7 @@ describe('Sync deferred auto push', () => {
         const synchronize = await setupAutoPush({ autoPush: false });
 
         // Act
-        await Sync.withDeferredAutoPush(async () => {
+        await Sync.withDeferredSync(async () => {
             await Post.create({ title: 'Offline' });
             await session.refreshLocalChanges();
         });
@@ -107,22 +107,22 @@ describe('Sync deferred auto push', () => {
         const synchronize = await setupAutoPush();
 
         // Act
-        await Sync.withDeferredAutoPush(async () => {
-            await Sync.withDeferredAutoPush(async () => {
+        await Sync.withDeferredSync(async () => {
+            await Sync.withDeferredSync(async () => {
                 await Post.create({ title: 'Nested' });
                 await session.refreshLocalChanges();
             });
 
             await vi.advanceTimersByTimeAsync(1000);
 
-            expect(Sync.autoPushDeferred).toBe(true);
+            expect(Sync.syncDeferred).toBe(true);
             expect(synchronize).not.toHaveBeenCalled();
         });
 
         await vi.advanceTimersByTimeAsync(1000);
 
         // Assert
-        expect(Sync.autoPushDeferred).toBe(false);
+        expect(Sync.syncDeferred).toBe(false);
         expect(synchronize).toHaveBeenCalledOnce();
     });
 
@@ -131,7 +131,7 @@ describe('Sync deferred auto push', () => {
         const synchronize = await setupAutoPush({ online: false });
 
         // Act
-        await Sync.withDeferredAutoPush(async () => {
+        await Sync.withDeferredSync(async () => {
             await Post.create({ title: 'Offline change' });
             await session.refreshLocalChanges();
 
@@ -153,7 +153,7 @@ describe('Sync deferred auto push', () => {
         const synchronize = await setupAutoPush();
 
         // Act
-        await Sync.withDeferredAutoPush(async () => {
+        await Sync.withDeferredSync(async () => {
             await vi.advanceTimersByTimeAsync(1000);
         });
 
@@ -163,29 +163,133 @@ describe('Sync deferred auto push', () => {
         expect(synchronize).not.toHaveBeenCalled();
     });
 
-    it('supports explicit deferAutoPush and resumeAutoPush calls', async () => {
+    it('supports explicit deferSync and resumeSync calls', async () => {
         // Arrange
         const synchronize = await setupAutoPush();
 
         // Act
-        Sync.deferAutoPush();
-        Sync.deferAutoPush();
+        Sync.deferSync();
+        Sync.deferSync();
 
         await Post.create({ title: 'Manual' });
         await session.refreshLocalChanges();
-        await Sync.resumeAutoPush();
+        await Sync.resumeSync();
         await vi.advanceTimersByTimeAsync(1000);
 
-        expect(Sync.autoPushDeferred).toBe(true);
+        expect(Sync.syncDeferred).toBe(true);
         expect(synchronize).not.toHaveBeenCalled();
 
-        await Sync.resumeAutoPush();
-        await Sync.resumeAutoPush();
+        await Sync.resumeSync();
+        await Sync.resumeSync();
         await vi.advanceTimersByTimeAsync(1000);
 
         // Assert
-        expect(Sync.autoPushDeferred).toBe(false);
+        expect(Sync.syncDeferred).toBe(false);
         expect(synchronize).toHaveBeenCalledOnce();
+    });
+
+    it('polls periodically and stops on disconnect', async () => {
+        // Arrange
+        fakeSyncJob();
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupPhase: 'completed',
+            pollingInterval: 5000,
+            models: [{ model: Post, registration: true }],
+        });
+
+        vi.useFakeTimers();
+        session.setPollingInterval(5000);
+
+        const synchronize = vi.spyOn(session, 'synchronize');
+
+        // Act
+        await vi.advanceTimersByTimeAsync(12000);
+
+        expect(synchronize).toHaveBeenCalledTimes(2);
+
+        await session.disconnect();
+        await vi.advanceTimersByTimeAsync(10000);
+
+        // Assert
+        expect(synchronize).toHaveBeenCalledTimes(2);
+    });
+
+    it('defers polling while sync is deferred and syncs when resumed', async () => {
+        // Arrange
+        fakeSyncJob();
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupPhase: 'completed',
+            models: [{ model: Post, registration: true }],
+        });
+
+        vi.useFakeTimers();
+        session.setPollingInterval(5000);
+
+        const synchronize = vi.spyOn(session, 'synchronize');
+
+        // Act
+        await Sync.withDeferredSync(async () => {
+            await vi.advanceTimersByTimeAsync(6000);
+
+            expect(synchronize).not.toHaveBeenCalled();
+        });
+
+        // Assert
+        expect(synchronize).toHaveBeenCalledOnce();
+    });
+
+    it('clears pending poll when polling is disabled', async () => {
+        // Arrange
+        fakeSyncJob();
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupPhase: 'completed',
+            models: [{ model: Post, registration: true }],
+        });
+
+        vi.useFakeTimers();
+        session.setPollingInterval(5000);
+
+        const synchronize = vi.spyOn(session, 'synchronize');
+
+        // Act
+        await Sync.withDeferredSync(async () => {
+            await vi.advanceTimersByTimeAsync(6000);
+
+            session.setPollingInterval(null);
+        });
+
+        // Assert
+        expect(synchronize).not.toHaveBeenCalled();
+    });
+
+    it('does not poll before setup is completed', async () => {
+        // Arrange
+        fakeSyncJob();
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupPhase: 'migrated',
+            resumeSetupOnConnect: false,
+            models: [{ model: Post, registration: true }],
+        });
+
+        vi.useFakeTimers();
+        session.setPollingInterval(5000);
+
+        const synchronize = vi.spyOn(session, 'synchronize');
+
+        // Act
+        await vi.advanceTimersByTimeAsync(12000);
+
+        // Assert
+        expect(synchronize).not.toHaveBeenCalled();
+        expect(Sync.setupPhase).toBe('migrated');
     });
 
     async function setupAutoPush(options: { autoPush?: boolean; online?: boolean } = {}) {
@@ -193,7 +297,7 @@ describe('Sync deferred auto push', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
-            setupState: 'completed',
+            setupPhase: 'completed',
             autoPush: true,
             models: [{ model: Post, registration: true }],
             ...options,

@@ -1,14 +1,19 @@
+import { forceEnv } from '@noeldemartin/utils';
+import InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
+import { setEngine } from 'soukai-bis/engines/state';
 import { tracksLocalChanges } from 'soukai-bis/models/local-changes';
+import Model from 'soukai-bis/models/Model';
+import { bootModels } from 'soukai-bis/models/registry';
 import Post from 'soukai-bis/testing/stubs/Post';
 import PostsCollection from 'soukai-bis/testing/stubs/PostsCollection';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import Sync from './Sync';
-import SyncSession from './SyncSession';
-import type { SyncProperties } from './SyncSession';
+import SyncSession, { SyncStatuses } from './SyncSession';
+import type { SyncState } from './SyncSession';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
 import FakeUserProfileManager from './testing/FakeUserProfileManager';
-import { connect, fakeSyncJob, postContainerUrls, properties, session } from './testing/helpers';
+import { connect, fakeSyncJob, postContainerUrls, session, state } from './testing/helpers';
 
 describe('Sync', () => {
     beforeEach(() => Sync.boot({ storageProvider: new FakeSyncStorageProvider() }));
@@ -29,7 +34,7 @@ describe('Sync', () => {
         Sync.reset();
 
         // Act & Assert
-        await expect(Sync.connect({ profileManager: new FakeUserProfileManager(), online: true })).rejects.toThrow(
+        await expect(Sync.connect({ profileManager: new FakeUserProfileManager() })).rejects.toThrow(
             /hasn't been booted/,
         );
     });
@@ -43,7 +48,7 @@ describe('Sync', () => {
 
         // Act
         await Sync.boot({
-            storageProvider: new FakeSyncStorageProvider({ setupState: 'completed', containerUrls }),
+            storageProvider: new FakeSyncStorageProvider({ setupPhase: 'completed', containerUrls }),
             models: [{ model: Post, registration: true }],
         });
 
@@ -86,7 +91,7 @@ describe('Sync', () => {
         await connect({ models: [{ model: Post, registration: false }] });
 
         // Assert
-        expect(properties.localChangesCount).toBe(2);
+        expect(state.localChangesCount).toBe(2);
     });
 
     it('notifies listeners about sessions', async () => {
@@ -105,13 +110,14 @@ describe('Sync', () => {
 
         // Assert
         expect(events).toEqual(['started', 'connected: true', 'ended', 'connected: false']);
-        expect(properties.connected).toBe(false);
+        expect(state.connected).toBe(false);
+        expect(Sync.status).toBe(SyncStatuses.Disconnected);
     });
 
     it('cleans up failed connections', async () => {
         // Arrange
         const error = new Error('Listener failed');
-        const onUpdated = vi.fn((changes: Partial<SyncProperties>) => {
+        const onUpdated = vi.fn((changes: Partial<SyncState>) => {
             if (changes.connected) {
                 throw error;
             }
@@ -120,7 +126,7 @@ describe('Sync', () => {
         // Act
         const connecting = Sync.connect({
             profileManager: new FakeUserProfileManager(),
-            online: true,
+            resumeSetupOnConnect: false,
             onUpdated,
         });
 
@@ -145,7 +151,7 @@ describe('Sync', () => {
         // Act
         const connecting = Sync.connect({
             profileManager: new FakeUserProfileManager(),
-            online: true,
+            resumeSetupOnConnect: false,
         });
 
         // Assert
@@ -163,9 +169,7 @@ describe('Sync', () => {
         await connect();
 
         // Act & Assert
-        await expect(Sync.connect({ profileManager: new FakeUserProfileManager(), online: true })).rejects.toThrow(
-            /running session/,
-        );
+        await expect(Sync.connect({ profileManager: new FakeUserProfileManager() })).rejects.toThrow(/running session/);
     });
 
     it('ignores previous sessions after reconnecting', async () => {
@@ -186,7 +190,7 @@ describe('Sync', () => {
         // Assert
         expect(Sync.session).toBe(session);
         expect(session.online).toBe(true);
-        expect(properties.online).toBe(true);
+        expect(state.online).toBe(true);
         expect(onRun).not.toHaveBeenCalled();
     });
 
@@ -215,7 +219,7 @@ describe('Sync', () => {
         // Act
         const connecting = Sync.connect({
             profileManager: new FakeUserProfileManager(),
-            online: true,
+            resumeSetupOnConnect: false,
         });
 
         // Assert
@@ -235,7 +239,7 @@ describe('Sync', () => {
         await expect(
             Sync.connect({
                 profileManager: new FakeUserProfileManager(),
-                online: true,
+                resumeSetupOnConnect: false,
             }),
         ).resolves.toBeInstanceOf(SyncSession);
     });
@@ -252,7 +256,7 @@ describe('Sync', () => {
 
                 reconnecting = Sync.connect({
                     profileManager: new FakeUserProfileManager(),
-                    online: true,
+                    resumeSetupOnConnect: false,
                 });
             },
         });
@@ -268,7 +272,11 @@ describe('Sync', () => {
     it('disconnects connections in progress', async () => {
         // Arrange
         const onUpdated = vi.fn();
-        const connecting = Sync.connect({ profileManager: new FakeUserProfileManager(), online: true, onUpdated });
+        const connecting = Sync.connect({
+            profileManager: new FakeUserProfileManager(),
+            resumeSetupOnConnect: false,
+            onUpdated,
+        });
 
         // Act
         await Sync.session?.disconnect();
@@ -281,5 +289,69 @@ describe('Sync', () => {
         expect(Sync.session).toBeNull();
         expect(onUpdated).not.toHaveBeenCalledWith(expect.objectContaining({ connected: true }));
         await expect(connect()).resolves.toBeInstanceOf(SyncSession);
+    });
+
+    it('warns in development when synced models are booted after Sync.boot()', async () => {
+        // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+        class LateSyncedModel extends Model {
+            public static override sync = true;
+        }
+
+        class LateUnsyncedModel extends Model {
+            public static override sync = false;
+        }
+
+        forceEnv('development');
+
+        try {
+            await Sync.boot({ storageProvider: new FakeSyncStorageProvider() });
+
+            // Act
+            bootModels({ LateSyncedModel, LateUnsyncedModel });
+
+            // Assert
+            expect(warn).toHaveBeenCalledOnce();
+            expect(warn).toHaveBeenCalledWith(
+                expect.stringContaining("Model 'LateSyncedModel' was booted after Sync.boot()"),
+            );
+        } finally {
+            forceEnv('testing');
+        }
+    });
+
+    it('tracks local changes when a local engine is configured after Sync.boot()', async () => {
+        // Arrange
+        fakeSyncJob();
+
+        await Sync.boot({
+            storageProvider: new FakeSyncStorageProvider({
+                setupPhase: 'completed',
+                containerUrls: { Post: postContainerUrls() },
+            }),
+            models: [{ model: Post, registration: true }],
+        });
+
+        setEngine(new InMemoryEngine());
+
+        const connectedSession = await Sync.connect({
+            profileManager: new FakeUserProfileManager(),
+            networkConnectionManager: { isOnline: () => true },
+            resumeSetupOnConnect: false,
+            autoPush: true,
+        });
+
+        vi.useFakeTimers();
+
+        const synchronize = vi.spyOn(connectedSession, 'synchronize');
+
+        // Act
+        await Post.create({ title: 'After boot' });
+        await vi.advanceTimersByTimeAsync(1000);
+
+        // Assert
+        expect(Sync.localChangesCount).toBe(1);
+        expect(synchronize).toHaveBeenCalledOnce();
     });
 });

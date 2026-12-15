@@ -2,14 +2,19 @@ import {
     ListenersManager,
     arrayEquals,
     arrayFrom,
+    coalesce,
     facade,
     fail,
     invade,
+    isDevelopment,
     once,
     silenced,
     urlRoute,
 } from '@noeldemartin/utils';
 import type { ListenerPayload, Listeners } from '@noeldemartin/utils';
+import type LocalEngine from 'soukai-bis/engines/LocalEngine';
+import { getEngine } from 'soukai-bis/engines/state';
+import { isLocalEngine } from 'soukai-bis/engines/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import {
     assertSyncSourceModelsBooted,
@@ -20,15 +25,27 @@ import {
 import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type { SyncApplicationModel } from 'soukai-bis/jobs/sync/SyncJob';
 import { isSameOrDescendantUrl } from 'soukai-bis/lib/internals/urls';
+import { isCoreModel } from 'soukai-bis/models/core';
 import { trackLocalChanges, stopTrackingLocalChanges } from 'soukai-bis/models/local-changes';
+import { onModelBooted } from 'soukai-bis/models/registry';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
 import { getDiscoveryUrls } from './concerns/container-urls';
 import type { ModelContainerUrls } from './concerns/container-urls';
-import SyncSession from './SyncSession';
-import type { SyncListener, SyncSessionConfig } from './SyncSession';
+import type { SetupContainerUrls } from './concerns/setup';
+import { getSyncApplicationModels, getSyncDeclaration } from './registrations';
+import SyncSession, { SyncStatuses } from './SyncSession';
+import type { SyncListener, SyncSessionConfig, SyncStatus } from './SyncSession';
 
-export type SyncSetupState = 'migrated' | 'completed';
+export type SyncSetupPhase = 'started' | 'migrated' | 'completed';
+
+export interface SyncPersistedState {
+    setupPhase: SyncSetupPhase | null;
+    setupPaused: boolean;
+    setupContainerUrls: SetupContainerUrls | null;
+    containerUrls: Record<string, ModelContainerUrls>;
+    sources: SyncSource[];
+}
 
 export interface SyncServiceListener extends SyncListener {
     onSessionStarted?(session: SyncSession): unknown;
@@ -36,12 +53,8 @@ export interface SyncServiceListener extends SyncListener {
 }
 
 export interface SyncStorageProvider {
-    getSetupState(): SyncSetupState | null | Promise<SyncSetupState | null>;
-    setSetupState(setupState: SyncSetupState | null): unknown;
-    getContainerUrls(): Record<string, ModelContainerUrls> | Promise<Record<string, ModelContainerUrls>>;
-    setContainerUrls(containerUrls: Record<string, ModelContainerUrls>): unknown;
-    getSources(): SyncSource[] | Promise<SyncSource[]>;
-    setSources(sources: SyncSource[]): unknown;
+    getState(): SyncPersistedState | Promise<SyncPersistedState>;
+    setState(state: Partial<SyncPersistedState>): unknown;
 }
 
 export interface SyncBootConfig {
@@ -51,16 +64,23 @@ export interface SyncBootConfig {
 }
 
 export class SyncService {
+    public readonly refreshLocalChanges = coalesce(() => this.performRefreshLocalChanges());
     private _session: SyncSession | null = null;
     private _listeners = new ListenersManager<SyncServiceListener>();
     private _storageProvider: SyncStorageProvider | null = null;
     private _models: SyncApplicationModel[] = [];
     private _fixMalformedAttributes = false;
-    private _setupState: SyncSetupState | null = null;
+    private _setupPhase: SyncSetupPhase | null = null;
+    private _setupPaused = false;
+    private _setupContainerUrls: SetupContainerUrls | null = null;
     private _containerUrls: Record<string, ModelContainerUrls> = {};
     private _sources: SyncSource[] = [];
     private _localContainerUrls = new Map<ModelConstructor, string>();
-    private _deferredAutoPushCount = 0;
+    private _localChangesCount = 0;
+    private _deferredSyncCount = 0;
+    private localChangesEngine: LocalEngine | null = null;
+    private stopListeningLocalChanges: (() => void) | null = null;
+    private stopListeningBootedModels: (() => void) | null = null;
 
     public get session(): SyncSession | null {
         return this._session;
@@ -82,16 +102,40 @@ export class SyncService {
         return this._fixMalformedAttributes;
     }
 
-    public get setupState(): SyncSetupState | null {
-        return this._setupState;
+    public get status(): SyncStatus {
+        return this._session?.status ?? SyncStatuses.Disconnected;
+    }
+
+    public get setupPhase(): SyncSetupPhase | null {
+        return this._setupPhase;
+    }
+
+    public get setupOngoing(): boolean {
+        return this._setupPhase === 'started' || this._setupPhase === 'migrated';
     }
 
     public get localUrlsMigrated(): boolean {
-        return this._setupState !== null;
+        return this._setupPhase === 'migrated' || this._setupPhase === 'completed';
     }
 
     public get setupCompleted(): boolean {
-        return this._setupState === 'completed';
+        return this._setupPhase === 'completed';
+    }
+
+    public get setupPaused(): boolean {
+        return this._setupPaused;
+    }
+
+    public get setupContainerUrls(): SetupContainerUrls | null {
+        return this._setupContainerUrls ? { ...this._setupContainerUrls } : null;
+    }
+
+    public get setupRunning(): boolean {
+        return this._session?.setupRunning ?? false;
+    }
+
+    public get setupError(): unknown {
+        return this._session?.setupError ?? null;
     }
 
     public get containerUrls(): Record<string, ModelContainerUrls> {
@@ -102,8 +146,12 @@ export class SyncService {
         return this._sources.slice(0);
     }
 
-    public get autoPushDeferred(): boolean {
-        return this._deferredAutoPushCount > 0;
+    public get localChangesCount(): number {
+        return this._localChangesCount;
+    }
+
+    public get syncDeferred(): boolean {
+        return this._deferredSyncCount > 0;
     }
 
     public async boot(config: SyncBootConfig): Promise<void> {
@@ -111,18 +159,24 @@ export class SyncService {
             throw new SoukaiError("Sync can't be booted while a session is running");
         }
 
-        const setupState = await config.storageProvider.getSetupState();
-        const containerUrls = await config.storageProvider.getContainerUrls();
-        const sources = await config.storageProvider.getSources();
+        const persistedState = await config.storageProvider.getState();
 
-        sources.forEach((source) => assertSyncSourceModelsBooted(source));
+        persistedState.sources.forEach((source) => assertSyncSourceModelsBooted(source));
+
+        this.stopListeningLocalChanges?.();
+        this.stopListeningLocalChanges = null;
+        this.localChangesEngine = null;
+        this.stopListeningBootedModels?.();
+        this.stopListeningBootedModels = null;
 
         this._storageProvider = config.storageProvider;
-        this._models = [...(config.models ?? [])];
+        this._models = config.models ? [...config.models] : getSyncApplicationModels();
         this._fixMalformedAttributes = config.fixMalformedAttributes ?? false;
-        this._setupState = setupState;
-        this._containerUrls = { ...containerUrls };
-        this._sources = [...sources];
+        this._setupPhase = persistedState.setupPhase;
+        this._setupPaused = persistedState.setupPaused;
+        this._setupContainerUrls = persistedState.setupContainerUrls ? { ...persistedState.setupContainerUrls } : null;
+        this._containerUrls = { ...persistedState.containerUrls };
+        this._sources = [...persistedState.sources];
 
         for (const { model } of this._models) {
             if (!this._localContainerUrls.has(model)) {
@@ -130,17 +184,27 @@ export class SyncService {
             }
         }
 
-        if (!this.localUrlsMigrated) {
-            return;
+        if (!config.models && isDevelopment()) {
+            this.stopListeningBootedModels = this.warnAboutModelsBootedLate();
         }
 
-        for (const { model } of this.getRegisteredModels()) {
-            const modelContainerUrls = containerUrls[model.modelName];
+        if (this.localUrlsMigrated) {
+            for (const { model } of this.getRegisteredModels()) {
+                const modelContainerUrls = this._containerUrls[model.modelName];
 
-            modelContainerUrls && (model.defaultContainerUrl = modelContainerUrls.default);
+                modelContainerUrls && (model.defaultContainerUrl = modelContainerUrls.default);
+            }
+
+            this.trackLocalChanges(this._models.map(({ model }) => model));
         }
 
-        this.trackLocalChanges(this._models.map(({ model }) => model));
+        this.bindLocalChangesListener();
+
+        if (this.localChangesEngine) {
+            await this.refreshLocalChanges();
+        } else {
+            this._localChangesCount = 0;
+        }
     }
 
     public getDiscoveryUrls(modelClass: ModelConstructor): string[] {
@@ -151,6 +215,24 @@ export class SyncService {
 
     public trackLocalChanges(models: ModelConstructor | ModelConstructor[]): void {
         arrayFrom(models).forEach((model) => trackLocalChanges(model));
+    }
+
+    public async pauseSetup(): Promise<void> {
+        this.assertBooted();
+
+        if (!this.setupOngoing) {
+            return;
+        }
+
+        this._setupPaused = true;
+
+        await this.storageProvider.setState({ setupPaused: true });
+        await this.emit('onUpdated', { setupPaused: true });
+
+        if (this._session) {
+            this._session.cancelScheduledPush();
+            await this._session.activeJob?.cancel();
+        }
     }
 
     public async addSource(source: SyncSource): Promise<void> {
@@ -201,6 +283,7 @@ export class SyncService {
         }
 
         this.assertBooted();
+        this.bindLocalChangesListener();
 
         const session = new SyncSession(config, this, this._listeners);
         const endSession = once(async () => {
@@ -221,46 +304,87 @@ export class SyncService {
             throw error;
         }
 
+        if (config.resumeSetupOnConnect ?? true) {
+            void silenced(session.resumeSetup());
+        }
+
         return session;
     }
 
-    public deferAutoPush(): void {
-        this._deferredAutoPushCount++;
+    public deferSync(): void {
+        this._deferredSyncCount++;
         this._session?.cancelScheduledPush();
     }
 
-    public async resumeAutoPush(): Promise<void> {
-        if (this._deferredAutoPushCount === 0) {
+    public async resumeSync(): Promise<void> {
+        if (this._deferredSyncCount === 0) {
             return;
         }
 
-        this._deferredAutoPushCount--;
+        this._deferredSyncCount--;
 
-        if (this._deferredAutoPushCount === 0) {
-            await this._session?.refreshLocalChanges();
+        if (this._deferredSyncCount !== 0) {
+            return;
         }
+
+        const session = this._session;
+
+        if (session && invade(session, ['consumePendingPollSync']).consumePendingPollSync()) {
+            session.cancelScheduledPush();
+            void session.synchronize();
+
+            return;
+        }
+
+        await this.refreshLocalChanges();
     }
 
-    public async withDeferredAutoPush<T>(operation: () => Promise<T> | T): Promise<T> {
-        this.deferAutoPush();
+    public async withDeferredSync<T>(operation: () => Promise<T> | T): Promise<T> {
+        this.deferSync();
 
         let result: T;
 
         try {
             result = await operation();
         } catch (error) {
-            await silenced(this.resumeAutoPush());
+            await silenced(this.resumeSync());
 
             throw error;
         }
 
-        await this.resumeAutoPush();
+        await this.resumeSync();
 
         return result;
     }
 
     protected getRegisteredModels(): SyncApplicationModel[] {
         return this._models.filter((syncModel) => !!syncModel.registration);
+    }
+
+    protected async startSetup(containerUrls?: SetupContainerUrls): Promise<void> {
+        const changes: Partial<SyncPersistedState> = {};
+
+        if (this._setupPaused) {
+            this._setupPaused = false;
+            changes.setupPaused = false;
+        }
+
+        if (this._setupPhase === null) {
+            this._setupPhase = 'started';
+            changes.setupPhase = 'started';
+        }
+
+        if (containerUrls !== undefined) {
+            this._setupContainerUrls = { ...containerUrls };
+            changes.setupContainerUrls = this.setupContainerUrls;
+        }
+
+        if (Object.keys(changes).length === 0) {
+            return;
+        }
+
+        await this.storageProvider.setState(changes);
+        await this.emit('onUpdated', changes);
     }
 
     protected async completeMigration(): Promise<void> {
@@ -270,7 +394,7 @@ export class SyncService {
 
         this.trackLocalChanges(this._models.map(({ model }) => model));
 
-        await this.updateSetupState('migrated');
+        await this.updateSetupPhase('migrated');
     }
 
     protected async completeSetup(): Promise<void> {
@@ -278,20 +402,33 @@ export class SyncService {
             return;
         }
 
-        await this.updateSetupState('completed');
+        this._setupPhase = 'completed';
+        this._setupPaused = false;
+        this._setupContainerUrls = null;
+
+        const changes: Partial<SyncPersistedState> = {
+            setupPhase: 'completed',
+            setupPaused: false,
+            setupContainerUrls: null,
+        };
+
+        await this.storageProvider.setState(changes);
+        await this.emit('onUpdated', changes);
     }
 
-    protected async updateSetupState(setupState: SyncSetupState): Promise<void> {
-        this._setupState = setupState;
+    protected async updateSetupPhase(setupPhase: SyncSetupPhase): Promise<void> {
+        this._setupPhase = setupPhase;
 
-        await this.storageProvider.setSetupState(setupState);
-        await this.emit('onUpdated', { setupState });
+        await this.storageProvider.setState({ setupPhase });
+        await this.emit('onUpdated', { setupPhase });
     }
 
     protected async resetState(): Promise<void> {
         const previousContainerUrls = this._containerUrls;
 
-        this._setupState = null;
+        this._setupPhase = null;
+        this._setupPaused = false;
+        this._setupContainerUrls = null;
         this._containerUrls = {};
         this._sources = [];
 
@@ -301,10 +438,16 @@ export class SyncService {
 
         this._models.forEach(({ model }) => stopTrackingLocalChanges(model));
 
-        await this.storageProvider.setSetupState(null);
-        await this.storageProvider.setContainerUrls({});
-        await this.storageProvider.setSources([]);
-        await this.emit('onUpdated', { setupState: null, containerUrls: {}, sources: [] });
+        const resetPersistedState: SyncPersistedState = {
+            setupPhase: null,
+            setupPaused: false,
+            setupContainerUrls: null,
+            containerUrls: {},
+            sources: [],
+        };
+
+        await this.storageProvider.setState(resetPersistedState);
+        await this.emit('onUpdated', resetPersistedState);
 
         for (const { model } of this.getRegisteredModels()) {
             if (!previousContainerUrls[model.modelName]) {
@@ -320,7 +463,7 @@ export class SyncService {
 
         this._containerUrls = { ...this._containerUrls, ...containerUrls };
 
-        await this.storageProvider.setContainerUrls(this._containerUrls);
+        await this.storageProvider.setState({ containerUrls: this.containerUrls });
 
         for (const { model } of this.getRegisteredModels()) {
             const modelContainerUrls = containerUrls[model.modelName];
@@ -344,14 +487,72 @@ export class SyncService {
             await this.emit('onContainersUpdated', model, discoveryUrls);
         }
 
-        await this.emit('onUpdated', { containerUrls: this._containerUrls });
+        await this.emit('onUpdated', { containerUrls: this.containerUrls });
     }
 
     protected async updateSources(sources: SyncSource[]): Promise<void> {
         this._sources = sources;
 
-        await this.storageProvider.setSources(this.sources);
+        await this.storageProvider.setState({ sources: this.sources });
         await this.emit('onUpdated', { sources: this.sources });
+    }
+
+    private bindLocalChangesListener(): void {
+        const engine = getEngine();
+        const localEngine = engine && isLocalEngine(engine) ? engine : null;
+
+        if (localEngine === this.localChangesEngine) {
+            return;
+        }
+
+        this.stopListeningLocalChanges?.();
+        this.stopListeningLocalChanges = null;
+        this.localChangesEngine = localEngine;
+
+        if (localEngine) {
+            this.stopListeningLocalChanges = localEngine.listeners.add({
+                onLocalChangesUpdated: () => this.refreshLocalChanges(),
+            });
+        }
+    }
+
+    private warnAboutModelsBootedLate(): () => void {
+        return onModelBooted((modelClass) => {
+            if (
+                isCoreModel(modelClass) ||
+                getSyncDeclaration(modelClass) === false ||
+                this._models.some(({ model }) => model === modelClass)
+            ) {
+                return;
+            }
+
+            // oxlint-disable-next-line no-console
+            console.warn(
+                `Model '${modelClass.modelName}' was booted after Sync.boot() and won't be synced. ` +
+                    'Boot all synced models before calling Sync.boot().',
+            );
+        });
+    }
+
+    private async performRefreshLocalChanges(): Promise<void> {
+        this.bindLocalChangesListener();
+
+        if (!this.localChangesEngine) {
+            return;
+        }
+
+        const changesets = await this.localChangesEngine.getLocalChangesets();
+        const previousCount = this._localChangesCount;
+
+        this._localChangesCount = changesets.length;
+
+        if (this._localChangesCount !== previousCount) {
+            await this.emit('onUpdated', { localChangesCount: this._localChangesCount });
+        }
+
+        if (this._session) {
+            invade(this._session, ['onLocalChangesUpdated']).onLocalChangesUpdated(changesets);
+        }
     }
 
     private async discardSource(source: SyncSource): Promise<void> {
@@ -363,8 +564,13 @@ export class SyncService {
             return;
         }
 
-        await deleteSyncSourceData(source);
-        await this.session?.refreshLocalChanges();
+        const deletedUrls = await deleteSyncSourceData(source);
+
+        for (const url of deletedUrls) {
+            await this.emit('onDocumentDeleted', url);
+        }
+
+        await this.refreshLocalChanges();
     }
 
     private overlapsSyncedData(source: SyncSource): boolean {
@@ -406,4 +612,6 @@ export class SyncService {
     }
 }
 
-export default facade(SyncService);
+const Sync = facade(SyncService);
+
+export default Sync;

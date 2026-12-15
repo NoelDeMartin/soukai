@@ -214,6 +214,7 @@ export interface FileFailedEvent {
 export interface SyncJobListener extends JobListener<SyncJobResult, SyncJobResult> {
     onFilePushed?(event: FilePushedEvent): unknown;
     onDocumentUpdated?(url: string): unknown;
+    onDocumentDeleted?(url: string): unknown;
     onModelsRegistered?(event: ModelsRegisteredEvent): unknown;
     onModelsRegistrationFailed?(event: ModelsRegistrationFailedEvent): unknown;
     onDocumentFailed?(event: DocumentFailedEvent): unknown;
@@ -1149,9 +1150,14 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                     const end = new Date();
 
                     if (!syncResult) {
-                        await silenced(this.localEngine.deleteDocument(documentUrl, { ifMatch: { status: 'empty' } }), {
-                            ignore: [PreconditionFailedError, DocumentNotFoundError],
-                        });
+                        const deleted = await silenced(
+                            this.localEngine.deleteDocument(documentUrl, { ifMatch: { status: 'empty' } }),
+                            { ignore: [PreconditionFailedError, DocumentNotFoundError] },
+                        );
+
+                        if (deleted) {
+                            await this._listeners.emit('onDocumentDeleted', documentUrl);
+                        }
 
                         return;
                     }

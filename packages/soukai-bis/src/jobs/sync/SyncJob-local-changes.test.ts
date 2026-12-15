@@ -1,6 +1,7 @@
 import { expandIRI, turtleToQuadsSync } from '@noeldemartin/solid-utils';
 import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import type InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
+import { dispatch } from 'soukai-bis/jobs/utils';
 import type TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import { trackLocalChanges } from 'soukai-bis/models/local-changes';
@@ -10,6 +11,7 @@ import WatchAction from 'soukai-bis/testing/stubs/WatchAction';
 import { containerTurtle } from 'soukai-bis/testing/utils/rdf';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
+import type { SyncJobListener } from './SyncJob';
 import SyncJob from './SyncJob';
 import {
     createLocalDocument,
@@ -344,6 +346,8 @@ describe('SyncJob local changes', () => {
 
     it('removes empty documents missing remotely', async () => {
         // Arrange
+        const onDocumentDeleted = vi.fn();
+
         FakeServer.respondOnce(containerUrl, containerTurtle([]));
         FakeServer.respondOnce(documentUrl, FakeResponse.notFound());
 
@@ -352,10 +356,11 @@ describe('SyncJob local changes', () => {
         });
 
         // Act
-        await syncMovies();
+        await syncMovies({ onDocumentDeleted });
 
         // Assert
         expect(FakeServer.fetch).toHaveBeenCalledTimes(2);
+        expect(onDocumentDeleted).toHaveBeenCalledExactlyOnceWith(documentUrl);
         expect(await localEngine.readDocumentIfExists(documentUrl, { includeEmptyDocuments: true })).toBeNull();
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).toBeNull();
     });
@@ -718,13 +723,19 @@ describe('SyncJob local changes', () => {
         `);
     });
 
-    async function syncMovies(): Promise<void> {
-        await SyncJob.run({
+    async function syncMovies(listener?: SyncJobListener): Promise<void> {
+        const job = new SyncJob({
             ...config,
             applicationModels: [
                 { model: Movie, registration: true },
                 { model: WatchAction, registration: false },
             ],
         });
+
+        if (listener) {
+            job.listeners.add(listener);
+        }
+
+        await dispatch(job);
     }
 });

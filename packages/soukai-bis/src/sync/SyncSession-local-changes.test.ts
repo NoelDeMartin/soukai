@@ -4,7 +4,8 @@ import Post from 'soukai-bis/testing/stubs/Post';
 import PostsCollection from 'soukai-bis/testing/stubs/PostsCollection';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { connect, fakeSyncJob, postContainerUrls, properties, session } from './testing/helpers';
+import Sync from './Sync';
+import { connect, fakeSyncJob, postContainerUrls, session, state } from './testing/helpers';
 
 describe('SyncSession local changes', () => {
     it('counts local changes in registered containers', async () => {
@@ -26,7 +27,7 @@ describe('SyncSession local changes', () => {
         await session.refreshLocalChanges();
 
         // Assert
-        expect(properties.localChangesCount).toBe(2);
+        expect(state.localChangesCount).toBe(2);
     });
 
     it('ignores local changes of models deleted before syncing', async () => {
@@ -41,7 +42,7 @@ describe('SyncSession local changes', () => {
         await session.refreshLocalChanges();
 
         // Assert
-        expect(properties.localChangesCount).toBe(0);
+        expect(state.localChangesCount).toBe(0);
     });
 
     it('counts local changes', async () => {
@@ -55,14 +56,14 @@ describe('SyncSession local changes', () => {
         await Post.create({ title: 'Second' });
         await session.refreshLocalChanges();
 
-        expect(properties.localChangesCount).toBe(2);
+        expect(state.localChangesCount).toBe(2);
 
         // Act
         await first.delete();
         await session.refreshLocalChanges();
 
         // Assert
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
     });
 
     it('does not push local changes automatically until the setup is completed', async () => {
@@ -71,7 +72,7 @@ describe('SyncSession local changes', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
-            setupState: 'migrated',
+            setupPhase: 'migrated',
             autoPush: true,
             models: [{ model: Post, registration: true }],
         });
@@ -97,7 +98,7 @@ describe('SyncSession local changes', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
-            setupState: 'completed',
+            setupPhase: 'completed',
             autoPush: true,
             models: [{ model: Post, registration: true }],
         });
@@ -121,7 +122,7 @@ describe('SyncSession local changes', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
-            setupState: 'completed',
+            setupPhase: 'completed',
             autoPush: true,
             online: false,
             models: [{ model: Post, registration: true }],
@@ -229,7 +230,7 @@ describe('SyncSession local changes', () => {
         expect(synchronize).toHaveBeenCalledOnce();
     });
 
-    it('does not update local changes after disconnecting', async () => {
+    it('keeps tracking local changes after disconnecting', async () => {
         // Arrange
         const changeset: LocalChangeset = { date: new Date(), modifiedDocumentResources: {} };
         let disconnected!: Promise<void>;
@@ -248,7 +249,7 @@ describe('SyncSession local changes', () => {
 
         // Assert
         expect(session.connected).toBe(false);
-        expect(session.localChangesCount).toBe(0);
+        expect(Sync.localChangesCount).toBe(0);
     });
 
     it('syncs again when local changes are made during sync', async () => {

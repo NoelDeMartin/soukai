@@ -1,7 +1,7 @@
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
-import { connect, fakeSyncJob, properties, session } from './testing/helpers';
+import { connect, fakeSyncJob, session, state } from './testing/helpers';
 
 describe('SyncSession files', () => {
     const url = 'https://alice.example/posts/image.png';
@@ -67,7 +67,7 @@ describe('SyncSession files', () => {
         await session.refreshLocalChanges();
 
         // Assert
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
     });
 
     it('forgets local file changes that were discarded', async () => {
@@ -78,13 +78,13 @@ describe('SyncSession files', () => {
         });
         await session.refreshLocalChanges();
 
-        expect(properties.localChangesCount).toBe(1);
+        expect(state.localChangesCount).toBe(1);
 
         // Act
         await requireLocalEngine().deleteFile(url);
         await session.refreshLocalChanges();
 
         // Assert
-        expect(properties.localChangesCount).toBe(0);
+        expect(state.localChangesCount).toBe(0);
     });
 });

@@ -1,6 +1,7 @@
 import { invade } from '@noeldemartin/utils';
 import type { LocalChangeset } from 'soukai-bis/engines/LocalEngine';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
+import SyncFailuresError from 'soukai-bis/errors/SyncFailuresError';
 import { FAILURE_EVENTS, warnSyncFailure } from 'soukai-bis/jobs/sync/concerns/failures';
 import type { SyncFailureType } from 'soukai-bis/jobs/sync/concerns/failures';
 import SyncJob from 'soukai-bis/jobs/sync/SyncJob';
@@ -12,7 +13,7 @@ import type { ModelConstructor } from 'soukai-bis/models/types';
 import type SyncSession from 'soukai-bis/sync/SyncSession';
 
 import { findContainerUrls, setContainerUrls } from './container-urls';
-import { emptySyncFailures } from './failures';
+import { emptySyncFailures, hasSyncFailures } from './failures';
 import type { SyncFailures } from './failures';
 import { haveSameChangesets } from './local-changes';
 
@@ -28,6 +29,7 @@ interface JobsResult {
     pendingChangesets: LocalChangeset[];
     typeIndexes: TypeIndex[];
     modelsWithFailedRegistration: Set<ModelConstructor>;
+    registrationError: unknown;
 }
 
 function invaded(session: SyncSession) {
@@ -36,6 +38,7 @@ function invaded(session: SyncSession) {
         '_failures',
         '_syncing',
         '_activeJob',
+        '_setupError',
         'emit',
         'models',
         'previousSyncPendingChangesets',
@@ -67,7 +70,7 @@ function getJobConfig(session: SyncSession, typeIndexes: SyncTypeIndexes): SyncJ
 async function runJob(
     session: SyncSession,
     job: SyncJob,
-    result: Pick<JobsResult, 'typeIndexes' | 'modelsWithFailedRegistration'>,
+    result: Pick<JobsResult, 'typeIndexes' | 'modelsWithFailedRegistration' | 'registrationError'>,
 ): Promise<void> {
     const pushedFileUrls = new Set<string>();
 
@@ -78,6 +81,7 @@ async function runJob(
             return invaded(session).emit('onModelsRegistered', event);
         },
         onModelsRegistrationFailed: (event) => {
+            result.registrationError ??= event.error;
             event.models.forEach((modelClass) => result.modelsWithFailedRegistration.add(modelClass));
 
             return invaded(session).emit('onModelsRegistrationFailed', event);
@@ -94,6 +98,7 @@ async function runJob(
         },
         onProfileUpdated: (profile) => invaded(session).profileManager.onProfileUpdated?.(profile),
         onDocumentUpdated: (url) => invaded(session).emit('onDocumentUpdated', url),
+        onDocumentDeleted: (url) => invaded(session).emit('onDocumentDeleted', url),
         onFilePushed: (event) => {
             pushedFileUrls.add(event.url);
 
@@ -181,6 +186,7 @@ async function runJobs(session: SyncSession): Promise<JobsResult> {
         pendingChangesets: await requireLocalEngine().getLocalChangesets(),
         typeIndexes: [],
         modelsWithFailedRegistration: new Set(),
+        registrationError: null,
     };
     let jobs = 0;
     let previousChangesets: LocalChangeset[] = [];
@@ -198,6 +204,7 @@ async function runJobs(session: SyncSession): Promise<JobsResult> {
 
         result.typeIndexes = [...typeIndexes.publicTypeIndexes, ...typeIndexes.privateTypeIndexes];
         result.modelsWithFailedRegistration = new Set();
+        result.registrationError = null;
         await setActiveJob(session, job);
         await runJob(session, job, result);
 
@@ -223,13 +230,25 @@ async function runJobs(session: SyncSession): Promise<JobsResult> {
 export async function runSync(session: SyncSession): Promise<void> {
     let cancelled = false;
     let syncError: unknown = null;
+    let registrationError: unknown = null;
+    const clearSetupError = invaded(session).service.setupOngoing && invaded(session)._setupError !== null;
 
     invaded(session).pushLocalChanges.cancel();
     invaded(session)._syncing = true;
     invaded(session)._error = null;
     invaded(session)._failures = emptySyncFailures();
 
-    await invaded(session).emit('onUpdated', { syncing: true, error: null, ...emptySyncFailures() });
+    if (clearSetupError) {
+        invaded(session)._setupError = null;
+    }
+
+    await invaded(session).emit('onUpdated', {
+        syncing: true,
+        status: session.status,
+        error: null,
+        ...(clearSetupError ? { setupError: null } : {}),
+        ...emptySyncFailures(),
+    });
 
     try {
         await invaded(session).emit('onSyncStarted');
@@ -238,6 +257,7 @@ export async function runSync(session: SyncSession): Promise<void> {
 
         invaded(session).previousSyncPendingChangesets = result.pendingChangesets;
         cancelled = result.cancelled;
+        registrationError = result.registrationError;
 
         if (cancelled) {
             return;
@@ -247,25 +267,42 @@ export async function runSync(session: SyncSession): Promise<void> {
             session,
             findContainerUrls(session, result.typeIndexes, result.modelsWithFailedRegistration),
         );
-
         await invade(invaded(session).service, ['completeSetup']).completeSetup();
     } catch (error) {
+        const isSetupOngoing = invaded(session).service.setupOngoing;
+
         syncError = error;
         invaded(session).previousSyncPendingChangesets = await requireLocalEngine().getLocalChangesets();
         invaded(session)._error = error;
 
-        await invaded(session).emit('onUpdated', { error });
+        if (isSetupOngoing) {
+            invaded(session)._setupError = error;
+        }
+
+        await invaded(session).emit('onUpdated', {
+            error,
+            ...(isSetupOngoing ? { setupError: error } : {}),
+        });
         await invaded(session).emit('onSyncFailed', error);
     } finally {
         invaded(session)._syncing = false;
 
-        await invaded(session).emit('onUpdated', { syncing: false });
+        await invaded(session).emit('onUpdated', { syncing: false, status: session.status });
 
         if (session.activeJob) {
             await setActiveJob(session, null);
         }
 
         await session.refreshLocalChanges();
-        await invaded(session).emit('onSyncCompleted', { cancelled, error: syncError });
+
+        const currentFailures = invaded(session)._failures;
+        const failures = hasSyncFailures(currentFailures) ? new SyncFailuresError(currentFailures) : null;
+
+        await invaded(session).emit('onSyncCompleted', {
+            cancelled,
+            error: syncError,
+            registrationError,
+            failures,
+        });
     }
 }

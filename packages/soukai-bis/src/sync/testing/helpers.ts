@@ -15,12 +15,13 @@ import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import type { ModelConstructor, ModelWithUrl } from 'soukai-bis/models/types';
 import { newModelContainerUrls } from 'soukai-bis/sync/concerns/container-urls';
 import Sync from 'soukai-bis/sync/Sync';
-import type { SyncBootConfig, SyncSetupState } from 'soukai-bis/sync/Sync';
+import type { SyncBootConfig, SyncSetupPhase } from 'soukai-bis/sync/Sync';
 import type SyncSession from 'soukai-bis/sync/SyncSession';
 import type {
     ModelContainerUrls,
-    SyncProperties,
+    SetupContainerUrls,
     SyncSessionConfig,
+    SyncState,
     SyncTypeIndexes,
 } from 'soukai-bis/sync/SyncSession';
 import FakeSyncStorageProvider from 'soukai-bis/sync/testing/FakeSyncStorageProvider';
@@ -30,7 +31,7 @@ import { vi } from 'vite-plus/test';
 
 export let session: SyncSession;
 export let storage: FakeSyncStorageProvider;
-export let properties: Partial<SyncProperties> = {};
+export let state: Partial<SyncState> = {};
 
 export const user: CompleteSolidUserProfile = {
     webId: 'https://alice.example/profile/card#me',
@@ -70,35 +71,45 @@ export async function connect(
             findTypeIndexes?: () => Promise<SyncTypeIndexes>;
             containerUrls?: Record<string, ModelContainerUrls>;
             sources?: SyncSource[];
-            setupState?: SyncSetupState | null;
+            setupPhase?: SyncSetupPhase | null;
+            setupPaused?: boolean;
+            setupContainerUrls?: SetupContainerUrls | null;
+            online?: boolean;
         } = {},
 ): Promise<SyncSession> {
     const {
         findTypeIndexes,
         containerUrls,
         sources,
-        setupState,
+        setupPhase,
+        setupPaused,
+        setupContainerUrls,
         storageProvider,
         models,
         user: sessionUser,
         profileManager,
+        online = true,
+        networkConnectionManager,
+        resumeSetupOnConnect = false,
         ...sessionConfig
     } = config;
 
-    properties = {};
-    storage = new FakeSyncStorageProvider({ containerUrls, sources, setupState });
+    state = {};
+    storage = new FakeSyncStorageProvider({ containerUrls, sources, setupPhase, setupPaused, setupContainerUrls });
 
-    await Sync.boot({ storageProvider: storageProvider ?? storage, models });
+    await Sync.boot({ storageProvider: storageProvider ?? storage, models: models ?? [] });
 
     return (session = await Sync.connect({
         ...(sessionUser
             ? { user: sessionUser }
             : { profileManager: profileManager ?? new FakeUserProfileManager(findTypeIndexes) }),
-        online: true,
+        networkConnectionManager:
+            'networkConnectionManager' in config ? networkConnectionManager : { isOnline: () => online },
+        resumeSetupOnConnect,
         autoPush: false,
         ...sessionConfig,
         onUpdated: (changes) => {
-            properties = { ...properties, ...changes };
+            state = { ...state, ...changes };
 
             return sessionConfig.onUpdated?.(changes);
         },

@@ -10,12 +10,6 @@ import { findContainerUrls, initializeContainerUrls, setContainerUrls } from './
 import type { ModelContainerUrls } from './container-urls';
 import { findTypeIndexes } from './sync';
 
-export type SetupContainerUrls = Record<string, string>;
-
-export interface SetupOptions extends MigrateLocalUrlsJobConfig {
-    containerUrls?: SetupContainerUrls;
-}
-
 function invaded(session: SyncSession) {
     return invade(session, ['getRegisteredModels', 'service']);
 }
@@ -96,6 +90,22 @@ async function findSetupContainerUrls(session: SyncSession): Promise<Record<stri
     }
 
     return findContainerUrls(session, [...publicTypeIndexes, ...privateTypeIndexes]);
+}
+
+export type SetupContainerUrls = Record<string, string>;
+
+export interface SetupOptions extends MigrateLocalUrlsJobConfig {
+    containerUrls?: SetupContainerUrls;
+}
+
+export function normalizeSetupContainerUrls(containerUrls: SetupContainerUrls): SetupContainerUrls {
+    return Object.fromEntries(
+        Object.entries(containerUrls).flatMap(([modelName, url]) => {
+            const trimmed = url.trim();
+
+            return trimmed ? [[modelName, trimmed.endsWith('/') ? trimmed : `${trimmed}/`]] : [];
+        }),
+    );
 }
 
 export async function requiresMigration(): Promise<boolean> {

@@ -8,7 +8,7 @@ import {
     fakeSyncJob,
     typeIndexWithRegistrations,
     postContainerUrls,
-    properties,
+    state,
     session,
     storage,
     typeIndexes,
@@ -34,12 +34,14 @@ describe('SyncSession container urls', () => {
         await connect({
             models: [{ model: Post, registration: true }],
             storageProvider: {
-                getSetupState: async () => 'completed' as const,
-                setSetupState: () => null,
-                getContainerUrls: async () => containerUrls,
-                setContainerUrls: () => null,
-                getSources: async () => [],
-                setSources: () => null,
+                getState: async () => ({
+                    setupPhase: 'completed' as const,
+                    setupPaused: false,
+                    setupContainerUrls: null,
+                    containerUrls,
+                    sources: [],
+                }),
+                setState: () => null,
             },
         });
 
@@ -112,7 +114,7 @@ describe('SyncSession container urls', () => {
         // Assert
         expect(findTypeIndexes).toHaveBeenCalledOnce();
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
-        expect(properties.containerUrls).toEqual({
+        expect(state.containerUrls).toEqual({
             Post: postContainerUrls({
                 default: 'https://alice.example/blog/',
                 registered: ['https://alice.example/blog/'],
@@ -132,7 +134,7 @@ describe('SyncSession container urls', () => {
 
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
-        expect(properties.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
+        expect(state.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
     });
 
     it('keeps the default container when registration fails', async () => {
@@ -150,7 +152,7 @@ describe('SyncSession container urls', () => {
 
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/posts/');
-        expect(properties.containerUrls).toEqual({
+        expect(state.containerUrls).toEqual({
             Post: postContainerUrls({ registered: ['https://alice.example/blog/'] }),
         });
         expect(Sync.getDiscoveryUrls(Post)).toEqual(['https://alice.example/posts/', 'https://alice.example/blog/']);
@@ -174,7 +176,7 @@ describe('SyncSession container urls', () => {
 
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/posts/');
-        expect(properties.containerUrls).toEqual({
+        expect(state.containerUrls).toEqual({
             Post: postContainerUrls({ registered: ['https://alice.example/blog/', 'https://alice.example/posts/'] }),
         });
         expect(Sync.getDiscoveryUrls(Post)).toEqual(['https://alice.example/posts/', 'https://alice.example/blog/']);
@@ -202,7 +204,7 @@ describe('SyncSession container urls', () => {
 
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/posts/');
-        expect(properties.containerUrls).toEqual({ Post: postContainerUrls({ instances: [registeredPostUrl] }) });
+        expect(state.containerUrls).toEqual({ Post: postContainerUrls({ instances: [registeredPostUrl] }) });
         expect(Sync.getDiscoveryUrls(Post)).toEqual(['https://alice.example/posts/', registeredPostUrl]);
     });
 
@@ -215,7 +217,7 @@ describe('SyncSession container urls', () => {
 
         // Assert
         expect(Sync.getDiscoveryUrls(Post)).toEqual(['https://alice.example/posts/']);
-        expect(properties.containerUrls).toEqual({ Post: postContainerUrls() });
+        expect(state.containerUrls).toEqual({ Post: postContainerUrls() });
     });
 
     it('reads singleton models from registered containers', async () => {
@@ -232,8 +234,8 @@ describe('SyncSession container urls', () => {
         await session.synchronize();
 
         // Assert
-        expect(properties.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
-        expect(properties.containerUrls?.Post?.instances).toEqual([]);
+        expect(state.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
+        expect(state.containerUrls?.Post?.instances).toEqual([]);
         expect(Sync.getDiscoveryUrls(Post)).toContain('https://alice.example/blog/');
     });
 
@@ -258,7 +260,7 @@ describe('SyncSession container urls', () => {
         await session.synchronize();
 
         // Assert
-        expect(properties.containerUrls?.Post?.instances).toEqual([registeredPostUrl]);
+        expect(state.containerUrls?.Post?.instances).toEqual([registeredPostUrl]);
         expect(Sync.getDiscoveryUrls(Post)).toEqual([
             'https://alice.example/posts/',
             registeredPostUrl,
@@ -288,7 +290,7 @@ describe('SyncSession container urls', () => {
         await session.synchronize();
 
         // Assert
-        expect(properties.containerUrls?.Post?.instances).toEqual([registeredPostUrl]);
+        expect(state.containerUrls?.Post?.instances).toEqual([registeredPostUrl]);
         expect(Sync.getDiscoveryUrls(Post)).toEqual(['https://alice.example/posts/', registeredPostUrl]);
     });
 
@@ -314,7 +316,7 @@ describe('SyncSession container urls', () => {
         await session.synchronize();
 
         // Assert
-        expect(properties.containerUrls?.Post?.unlisted).toEqual(['https://alice.example/blog/']);
+        expect(state.containerUrls?.Post?.unlisted).toEqual(['https://alice.example/blog/']);
         expect(Sync.getDiscoveryUrls(Post)).toEqual(['https://alice.example/posts/', 'https://alice.example/blog/']);
     });
 
@@ -332,7 +334,7 @@ describe('SyncSession container urls', () => {
         await post.save();
 
         // Assert
-        expect(properties.containerUrls?.Post?.unlisted).toEqual([]);
+        expect(state.containerUrls?.Post?.unlisted).toEqual([]);
     });
 
     it('reads models from unlisted containers before syncing', async () => {
@@ -360,7 +362,7 @@ describe('SyncSession container urls', () => {
         await session.synchronize();
 
         // Assert
-        expect(properties.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
-        expect(properties.containerUrls?.Post?.unlisted).toEqual([]);
+        expect(state.containerUrls?.Post?.registered).toEqual(['https://alice.example/blog/']);
+        expect(state.containerUrls?.Post?.unlisted).toEqual([]);
     });
 });

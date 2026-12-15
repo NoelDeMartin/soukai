@@ -1,3 +1,5 @@
+export * from './network-connection-managers';
+export * from './registrations';
 export * from './storage-providers';
 export * from './Sync';
 export * from './SyncSession';

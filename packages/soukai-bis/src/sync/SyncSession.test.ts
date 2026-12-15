@@ -1,6 +1,7 @@
 import { after } from '@noeldemartin/utils';
 import type { ListenersManager } from '@noeldemartin/utils';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
+import { SyncFailuresError } from 'soukai-bis/errors';
 import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type SyncJob from 'soukai-bis/jobs/sync/SyncJob';
 import type {
@@ -17,10 +18,11 @@ import { describe, expect, expectTypeOf, it, vi } from 'vite-plus/test';
 
 import { emptySyncFailures } from './concerns/failures';
 import Sync from './Sync';
+import { SyncStatuses } from './SyncSession';
 import type { ModelContainerUrls, SyncSessionConfig } from './SyncSession';
 import FakeSyncStorageProvider from './testing/FakeSyncStorageProvider';
 import FakeUserProfileManager from './testing/FakeUserProfileManager';
-import { connect, fakeSyncJob, postContainerUrls, properties, session, storage, user } from './testing/helpers';
+import { connect, fakeSyncJob, postContainerUrls, session, state, storage, user } from './testing/helpers';
 
 describe('SyncSession', () => {
     it('passes synced models, type index creation and conflict resolvers to sync jobs', async () => {
@@ -113,11 +115,10 @@ describe('SyncSession', () => {
     });
 
     it('requires a user or a profile manager at the type level', () => {
-        expectTypeOf<{ online: true; user: typeof user }>().toExtend<SyncSessionConfig>();
-        expectTypeOf<{ online: true; profileManager: FakeUserProfileManager }>().toExtend<SyncSessionConfig>();
-        expectTypeOf<{ online: true }>().not.toExtend<SyncSessionConfig>();
+        expectTypeOf<{ user: typeof user }>().toExtend<SyncSessionConfig>();
+        expectTypeOf<{ profileManager: FakeUserProfileManager }>().toExtend<SyncSessionConfig>();
+        expectTypeOf<{ autoPush: true }>().not.toExtend<SyncSessionConfig>();
         expectTypeOf<{
-            online: true;
             user: typeof user;
             profileManager: FakeUserProfileManager;
         }>().not.toExtend<SyncSessionConfig>();
@@ -143,7 +144,7 @@ describe('SyncSession', () => {
 
         // Assert
         expect(onSyncFailed).toHaveBeenCalledWith(error);
-        expect(properties.error).toBe(error);
+        expect(state.error).toBe(error);
         expect(session.syncing).toBe(false);
     });
 
@@ -179,16 +180,16 @@ describe('SyncSession', () => {
         expect(onDocumentFailed).toHaveBeenCalledWith(externalDocumentEvent);
         expect(onFileFailed).toHaveBeenCalledWith(fileEvent);
         expect(onFileFailed).toHaveBeenCalledWith(externalFileEvent);
-        expect(properties.failedDocuments).toEqual({
+        expect(state.failedDocuments).toEqual({
             [documentUrl]: [firstDocumentEvent.error, secondDocumentEvent.error],
             [externalDocumentEvent.url]: [externalDocumentEvent.error],
         });
-        expect(properties.failedFiles).toEqual({
+        expect(state.failedFiles).toEqual({
             [fileEvent.url]: [fileEvent.error],
             [externalFileEvent.url]: [externalFileEvent.error],
         });
-        expect(session.failedDocuments).toBe(properties.failedDocuments);
-        expect(session.failedFiles).toBe(properties.failedFiles);
+        expect(session.failedDocuments).toBe(state.failedDocuments);
+        expect(session.failedFiles).toBe(state.failedFiles);
     });
 
     it('clears failed documents and files when syncing again', async () => {
@@ -204,7 +205,7 @@ describe('SyncSession', () => {
         await session.synchronize();
 
         // Assert
-        expect(properties).toMatchObject(emptySyncFailures());
+        expect(state).toMatchObject(emptySyncFailures());
     });
 
     it('clears failed documents and files between jobs', async () => {
@@ -242,7 +243,7 @@ describe('SyncSession', () => {
 
         // Assert
         expect(runs).toBe(2);
-        expect(properties).toMatchObject(emptySyncFailures());
+        expect(state).toMatchObject(emptySyncFailures());
     });
 
     it('clears failed documents and files when disconnecting', async () => {
@@ -256,7 +257,7 @@ describe('SyncSession', () => {
         await session.disconnect();
 
         // Assert
-        expect(properties).toMatchObject(emptySyncFailures());
+        expect(state).toMatchObject(emptySyncFailures());
         expect(session.failedDocuments).toEqual({});
         expect(session.failedFiles).toEqual({});
     });
@@ -274,7 +275,7 @@ describe('SyncSession', () => {
         await connect();
         await session.synchronize();
 
-        const stateAfterFailure = Sync.setupState;
+        const phaseAfterFailure = Sync.setupPhase;
 
         vi.restoreAllMocks();
         fakeSyncJob();
@@ -283,10 +284,10 @@ describe('SyncSession', () => {
         await session.synchronize();
 
         // Assert
-        expect(stateAfterFailure).toBe('migrated');
+        expect(phaseAfterFailure).toBe('migrated');
         expect(Sync.setupCompleted).toBe(true);
-        expect(storage.setupState).toBe('completed');
-        expect(properties.setupState).toBe('completed');
+        expect(storage.setupPhase).toBe('completed');
+        expect(state.setupPhase).toBe('completed');
     });
 
     it('keeps the offline status when syncs fail', async () => {
@@ -308,7 +309,7 @@ describe('SyncSession', () => {
 
         // Assert
         expect(session.online).toBe(false);
-        expect(properties.online).toBe(false);
+        expect(state.online).toBe(false);
     });
 
     it('uses the navigator online status by default', async () => {
@@ -316,7 +317,7 @@ describe('SyncSession', () => {
         vi.stubGlobal('navigator', { onLine: false });
 
         // Act
-        await connect({ online: undefined });
+        await connect({ networkConnectionManager: undefined });
 
         // Assert
         expect(session.online).toBe(false);
@@ -327,7 +328,7 @@ describe('SyncSession', () => {
         vi.stubGlobal('navigator', undefined);
 
         // Act
-        await connect({ online: undefined });
+        await connect({ networkConnectionManager: undefined });
 
         // Assert
         expect(session.online).toBe(true);
@@ -349,7 +350,8 @@ describe('SyncSession', () => {
 
         // Assert
         expect(session.online).toBe(false);
-        expect(onUpdated).toHaveBeenLastCalledWith({ online: false });
+        expect(session.status).toBe(SyncStatuses.Offline);
+        expect(onUpdated).toHaveBeenLastCalledWith({ online: false, status: SyncStatuses.Offline });
         expect(onRun).not.toHaveBeenCalled();
     });
 
@@ -357,7 +359,6 @@ describe('SyncSession', () => {
         // Arrange
         const source = { containerUrl: 'https://bob.example/posts/', models: [Post] };
         const config = {
-            online: true,
             models: [{ model: Post, registration: true }] as SyncApplicationModel[],
             containerUrls: { Post: postContainerUrls() } as Record<string, ModelContainerUrls>,
             sources: [] as SyncSource[],
@@ -366,13 +367,11 @@ describe('SyncSession', () => {
         await connect(config);
 
         // Act
-        config.online = false;
         config.models.push({ model: PostsCollection, registration: true });
         config.containerUrls.PostsCollection = postContainerUrls();
         config.sources.push(source);
 
         // Assert
-        expect(session.online).toBe(true);
         expect(session.requireRemoteContainerUrl(Post)).toEqual('https://alice.example/posts/');
         expect(() => session.requireRemoteContainerUrl(PostsCollection)).toThrow(/Failed resolving/);
         expect(Sync.containerUrls).toEqual({ Post: postContainerUrls() });
@@ -405,7 +404,7 @@ describe('SyncSession', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
-            setupState: 'completed',
+            setupPhase: 'completed',
             autoPush: false,
             models: [{ model: Post, registration: true }],
         });
@@ -431,7 +430,7 @@ describe('SyncSession', () => {
 
         await connect({
             containerUrls: { Post: postContainerUrls() },
-            setupState: 'completed',
+            setupPhase: 'completed',
             autoPush: true,
             models: [{ model: Post, registration: true }],
         });
@@ -492,7 +491,7 @@ describe('SyncSession', () => {
         const localContainerUrl = Post.defaultContainerUrl;
         const source = { containerUrl: 'https://bob.example/posts/', models: [Post] };
         const storageProvider = new FakeSyncStorageProvider({
-            setupState: 'completed',
+            setupPhase: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
             sources: [source],
         });
@@ -513,10 +512,10 @@ describe('SyncSession', () => {
         expect(tracksLocalChanges(Post)).toBe(false);
         expect(remoteContainerUrl).toEqual('https://alice.example/blog/');
         expect(Post.defaultContainerUrl).toEqual(localContainerUrl);
-        expect(Sync.setupState).toBeNull();
+        expect(Sync.setupPhase).toBeNull();
         expect(Sync.containerUrls).toEqual({});
         expect(Sync.sources).toEqual([]);
-        expect(storageProvider.setupState).toBeNull();
+        expect(storageProvider.setupPhase).toBeNull();
         expect(storageProvider.containerUrls).toEqual({});
         expect(storageProvider.sources).toEqual([]);
     });
@@ -524,7 +523,7 @@ describe('SyncSession', () => {
     it('does not reset state from stale sessions', async () => {
         // Arrange
         const storageProvider = new FakeSyncStorageProvider({
-            setupState: 'completed',
+            setupPhase: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
         });
 
@@ -541,14 +540,14 @@ describe('SyncSession', () => {
         // Assert
         expect(Sync.session).toBe(session);
         expect(Sync.setupCompleted).toBe(true);
-        expect(storageProvider.setupState).toBe('completed');
+        expect(storageProvider.setupPhase).toBe('completed');
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
     });
 
     it('does not reset state from stale sessions after newer sessions disconnect', async () => {
         // Arrange
         const storageProvider = new FakeSyncStorageProvider({
-            setupState: 'completed',
+            setupPhase: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
         });
 
@@ -566,14 +565,14 @@ describe('SyncSession', () => {
         // Assert
         expect(Sync.session).toBeNull();
         expect(Sync.setupCompleted).toBe(true);
-        expect(storageProvider.setupState).toBe('completed');
+        expect(storageProvider.setupPhase).toBe('completed');
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
     });
 
     it('resets state before ending sessions', async () => {
         // Arrange
         let setupCompletedWhenEnded: boolean | null = null;
-        const storageProvider = new FakeSyncStorageProvider({ setupState: 'completed' });
+        const storageProvider = new FakeSyncStorageProvider({ setupPhase: 'completed' });
 
         await connect({ storageProvider, models: [{ model: Post, registration: true }] });
 
@@ -589,7 +588,7 @@ describe('SyncSession', () => {
     it('keeps state when disconnecting', async () => {
         // Arrange
         const storageProvider = new FakeSyncStorageProvider({
-            setupState: 'completed',
+            setupPhase: 'completed',
             containerUrls: { Post: postContainerUrls({ default: 'https://alice.example/blog/' }) },
         });
 
@@ -601,7 +600,7 @@ describe('SyncSession', () => {
         // Assert
         expect(Post.defaultContainerUrl).toEqual('https://alice.example/blog/');
         expect(Sync.setupCompleted).toBe(true);
-        expect(storageProvider.setupState).toBe('completed');
+        expect(storageProvider.setupPhase).toBe('completed');
         expect(storageProvider.containerUrls.Post?.default).toEqual('https://alice.example/blog/');
     });
 
@@ -685,7 +684,43 @@ describe('SyncSession', () => {
         await session.synchronize();
 
         // Assert
-        expect(onSyncCompleted).toHaveBeenCalledWith({ cancelled: false, error: null });
+        expect(onSyncCompleted).toHaveBeenCalledWith({
+            cancelled: false,
+            error: null,
+            registrationError: null,
+            failures: null,
+        });
+    });
+
+    it('includes registration error and SyncFailuresError in onSyncCompleted', async () => {
+        // Arrange
+        const docError = new Error('Doc failed');
+        const fileError = new Error('File failed');
+        const onSyncCompleted = vi.fn();
+
+        fakeSyncJob({
+            failedRegistrations: [Post],
+            failedDocuments: [{ url: 'https://alice.example/posts/1', error: docError, isExternal: false }],
+            failedFiles: [{ url: 'https://alice.example/posts/1.png', error: fileError, isExternal: false }],
+        });
+
+        await connect({ onSyncCompleted });
+
+        // Act
+        await session.synchronize();
+
+        // Assert
+        expect(onSyncCompleted).toHaveBeenCalledOnce();
+
+        const event = onSyncCompleted.mock.calls[0]?.[0];
+
+        expect(event.cancelled).toBe(false);
+        expect(event.error).toBeNull();
+        expect(event.registrationError).toBeInstanceOf(Error);
+        expect(event.failures).toBeInstanceOf(SyncFailuresError);
+        expect(event.failures.message).toContain('https://alice.example/posts/1');
+        expect(event.failures.message).toContain('https://alice.example/posts/1.png');
+        expect(event.failures.cause).toBeInstanceOf(AggregateError);
     });
 
     it('notifies updated documents', async () => {
@@ -727,9 +762,11 @@ describe('SyncSession', () => {
             connected: false,
             online: false,
             syncing: false,
-            localChangesCount: 0,
+            status: SyncStatuses.Disconnected,
             error: null,
             ...emptySyncFailures(),
+            setupRunning: false,
+            setupError: null,
             activeJob: null,
         });
     });
@@ -766,7 +803,7 @@ describe('SyncSession', () => {
         fakeSyncJob({
             onRun: (job) => {
                 runningJob = job;
-                activeJob = properties.activeJob;
+                activeJob = state.activeJob;
             },
         });
 
@@ -779,7 +816,7 @@ describe('SyncSession', () => {
         expect(runningJob).not.toBeNull();
         expect(activeJob).toBe(runningJob);
         expect(session.activeJob).toBeNull();
-        expect(properties.activeJob).toBeNull();
+        expect(state.activeJob).toBeNull();
     });
 
     it('does not cancel finished jobs when disconnecting', async () => {
@@ -819,7 +856,12 @@ describe('SyncSession', () => {
         // Assert
         expect(jobs).toHaveLength(1);
         expect(jobs[0]?.cancel).not.toHaveBeenCalled();
-        expect(onSyncCompleted).toHaveBeenCalledWith({ cancelled: true, error: null });
+        expect(onSyncCompleted).toHaveBeenCalledWith({
+            cancelled: true,
+            error: null,
+            registrationError: null,
+            failures: null,
+        });
     });
 
     it('cancels running syncs when disconnecting', async () => {

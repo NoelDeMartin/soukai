@@ -17,7 +17,7 @@ import User from 'soukai-bis/testing/stubs/User';
 import { describe, expect, expectTypeOf, it, vi } from 'vite-plus/test';
 import z from 'zod';
 
-import type Model from './Model';
+import Model from './Model';
 import type { ModelConstructorOptions } from './Model';
 import { bootModels } from './registry';
 import { belongsToOne } from './relations/utils/fluent';
@@ -981,5 +981,23 @@ describe('Model', () => {
                 a schema:Thing ;
                 schema:name "Root" .
         `);
+    });
+
+    it('supports extending Model directly with an empty default schema', async () => {
+        // Arrange
+        class FirstModel extends Model {}
+        class SecondModel extends Model {}
+
+        bootModels({ FirstModel, SecondModel });
+
+        // Act
+        const first = await FirstModel.create({});
+        const second = await SecondModel.create({});
+
+        // Assert
+        expect(FirstModel.getRDFClasses()).toEqual(['http://www.w3.org/ns/solid/terms#FirstModel']);
+        expect(SecondModel.getRDFClasses()).toEqual(['http://www.w3.org/ns/solid/terms#SecondModel']);
+        expect(await FirstModel.find(first.requireUrl())).toBeInstanceOf(FirstModel);
+        expect(await SecondModel.find(second.requireUrl())).toBeInstanceOf(SecondModel);
     });
 });

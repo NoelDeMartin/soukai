@@ -38,6 +38,7 @@ import NonAuthoritativeDocumentError from 'soukai-bis/errors/NonAuthoritativeDoc
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { PURL_CREATED, PURL_MODIFIED } from 'soukai-bis/lib/internals/rdf';
 import { getRDFIRIVariants } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
+import type { SyncModelDeclaration } from 'soukai-bis/sync/registrations';
 import { ZodError } from 'zod';
 
 import type ACLAuthorization from './acl/ACLAuthorization';
@@ -175,6 +176,8 @@ export default class Model<
     FieldName extends string = string & keyof Attributes,
     RelationName extends string = string & keyof Relations,
 > extends MagicObject {
+    declare public static sync?: SyncModelDeclaration;
+
     public static [CLASS_MARKER] = 'Model';
     public static [SCHEMA]: Schema;
     public static remote: boolean = false;

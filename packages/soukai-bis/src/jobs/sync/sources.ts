@@ -53,12 +53,22 @@ export function assertSyncSourceModelsBooted(source: SyncSource): void {
     }
 }
 
-export async function deleteSyncSourceData(source: SyncSource): Promise<void> {
-    if (source.containerUrl !== undefined) {
-        await requireLocalEngine().dropContainers(new RegExp(`^${escapeRegexText(source.containerUrl)}`));
+export async function deleteSyncSourceData(source: SyncSource): Promise<string[]> {
+    const localEngine = requireLocalEngine();
 
-        return;
+    if (source.containerUrl !== undefined) {
+        const pattern = new RegExp(`^${escapeRegexText(source.containerUrl)}`);
+        const deletedUrls = Object.keys(await localEngine.getDocumentsLastModifiedAt()).filter((url) =>
+            pattern.test(url),
+        );
+
+        await localEngine.dropContainers(pattern);
+
+        return deletedUrls;
     }
 
-    await silenced(requireLocalEngine().deleteDocument(getSyncSourceUrl(source)), { ignore: DocumentNotFoundError });
+    const documentUrl = getSyncSourceUrl(source);
+    const deleted = await silenced(localEngine.deleteDocument(documentUrl), { ignore: DocumentNotFoundError });
+
+    return deleted ? [documentUrl] : [];
 }

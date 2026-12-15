@@ -11,6 +11,7 @@ import type { ModelConstructor } from './types';
 import { isModelClass } from './utils';
 
 const bootedModels: Map<string, ModelConstructor> = new Map();
+const bootListeners: Set<(modelClass: ModelConstructor) => void> = new Set();
 
 function replacePrefix(iri: string, entries: [string, string][]): string | null {
     for (const [source, target] of entries) {
@@ -87,6 +88,14 @@ export function getBootedModels(): Map<string, ModelConstructor> {
     return new Map(bootedModels);
 }
 
+export function onModelBooted(listener: (modelClass: ModelConstructor) => void): () => void {
+    bootListeners.add(listener);
+
+    return () => {
+        bootListeners.delete(listener);
+    };
+}
+
 export function bootModels(
     models: Record<string, { boot(name: string): unknown; reset(): void }>,
     options: BootOptions = {},
@@ -96,6 +105,10 @@ export function bootModels(
 
         modelClass.boot(modelName);
         bootedModels.set(modelName, modelClass as ModelConstructor);
+
+        for (const listener of bootListeners) {
+            listener(modelClass as ModelConstructor);
+        }
     }
 }
 

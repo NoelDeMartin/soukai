@@ -12,3 +12,4 @@ export { default as NonAuthoritativeDocumentError } from './NonAuthoritativeDocu
 export { default as PreconditionFailedError } from './PreconditionFailedError';
 export { default as RelationNotLoadedError } from './RelationNotLoadedError';
 export { default as SoukaiError } from './SoukaiError';
+export { default as SyncFailuresError } from './SyncFailuresError';
