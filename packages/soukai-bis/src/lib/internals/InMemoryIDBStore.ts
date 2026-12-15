@@ -1,5 +1,5 @@
 import { PromisedValue } from '@noeldemartin/utils';
-import type { IDBPCursorWithValue, IndexKey, StoreKey, StoreNames, StoreValue } from 'idb';
+import type { IndexKey, StoreKey, StoreNames } from 'idb';
 import { getNamespace } from 'soukai-bis/lib/namespace';
 
 import SoukaiIndexedDB from './SoukaiIndexedDB';
@@ -9,18 +9,6 @@ type InMemoryIDBStoreMessage<TValue> =
     | { type: 'set'; key: string; value: TValue }
     | { type: 'delete'; key: string }
     | { type: 'clear' };
-
-export type InMemoryIDBStoreCursor<
-    // oxlint-disable-next-line typescript/no-redundant-type-constituents
-    TStoreName extends keyof SoukaiIndexedDBSchema & StoreNames<SoukaiIndexedDBSchema>,
-    TMode extends IDBTransactionMode,
-> = IDBPCursorWithValue<
-    SoukaiIndexedDBSchema,
-    [TStoreName],
-    TStoreName,
-    SoukaiIndexedDBSchema[TStoreName]['value'],
-    TMode
->;
 
 export default class InMemoryIDBStore<
     // oxlint-disable-next-line typescript/no-redundant-type-constituents
@@ -44,18 +32,52 @@ export default class InMemoryIDBStore<
         key: SoukaiIndexedDBSchema[TStoreName]['key'],
         value: SoukaiIndexedDBSchema[TStoreName]['value'],
     ): Promise<void> {
+        await this.batch({ set: [[key, value]] });
+    }
+
+    public async values(): Promise<SoukaiIndexedDBSchema[TStoreName]['value'][]> {
+        const cache = await this.getCache();
+
+        return Array.from(cache.values());
+    }
+
+    public async batch(changes: {
+        set?: [SoukaiIndexedDBSchema[TStoreName]['key'], SoukaiIndexedDBSchema[TStoreName]['value']][];
+        delete?: SoukaiIndexedDBSchema[TStoreName]['key'][];
+    }): Promise<void> {
+        const sets = changes.set ?? [];
+        const deletes = changes.delete ?? [];
+
+        if (sets.length === 0 && deletes.length === 0) {
+            return;
+        }
+
         try {
             const connection = await SoukaiIndexedDB.connect();
             const transaction = connection.transaction(this.storeName, 'readwrite');
+            const store = transaction.objectStore(this.storeName);
 
-            await transaction.objectStore(this.storeName).put(value);
+            await Promise.all([
+                ...sets.map(([, value]) => store.put(value)),
+                ...deletes.map((key) => store.delete(key)),
+            ]);
             await transaction.done;
 
             const cache = await this.getCache();
-            const inMemoryKey = this.inMemoryKey(key);
 
-            cache.set(inMemoryKey, value);
-            this.broadcast({ type: 'set', key: inMemoryKey, value });
+            for (const [key, value] of sets) {
+                const inMemoryKey = this.inMemoryKey(key);
+
+                cache.set(inMemoryKey, value);
+                this.broadcast({ type: 'set', key: inMemoryKey, value });
+            }
+
+            for (const key of deletes) {
+                const inMemoryKey = this.inMemoryKey(key);
+
+                cache.delete(inMemoryKey);
+                this.broadcast({ type: 'delete', key: inMemoryKey });
+            }
         } catch (error) {
             this.cache = null;
 
@@ -73,32 +95,6 @@ export default class InMemoryIDBStore<
         await transaction.done;
 
         this.broadcast({ type: 'clear' });
-    }
-
-    public async traverse<T extends IDBTransactionMode>(
-        mode: T,
-        callback: (cursor: InMemoryIDBStoreCursor<TStoreName, T>) => Promise<void>,
-    ): Promise<void> {
-        const cache = await this.getCache();
-        const connection = await SoukaiIndexedDB.connect();
-        const transaction = connection.transaction(this.storeName, mode);
-        const store = transaction.objectStore(this.storeName);
-
-        try {
-            let cursor = await store.openCursor();
-
-            while (cursor) {
-                await callback(this.wrapCursor<T>(cursor, cache));
-
-                cursor = await cursor.continue();
-            }
-
-            await transaction.done;
-        } catch (error) {
-            this.cache = null;
-
-            throw error;
-        }
     }
 
     private getCache(): PromisedValue<Map<string, SoukaiIndexedDBSchema[TStoreName]['value']>> {
@@ -142,47 +138,6 @@ export default class InMemoryIDBStore<
 
             promised.reject(error instanceof Error ? error : new Error(String(error)));
         }
-    }
-
-    private wrapCursor<T extends IDBTransactionMode>(
-        cursor: unknown,
-        cache: Map<string, SoukaiIndexedDBSchema[TStoreName]['value']>,
-    ): InMemoryIDBStoreCursor<TStoreName, T> {
-        const _cursor = cursor as unknown as IDBPCursorWithValue<
-            SoukaiIndexedDBSchema,
-            [TStoreName],
-            TStoreName,
-            SoukaiIndexedDBSchema[TStoreName]['value'],
-            'readwrite'
-        >;
-
-        return {
-            get key() {
-                return _cursor.key;
-            },
-            get value() {
-                return _cursor.value;
-            },
-            async continue() {
-                throw new Error('Not implemented');
-            },
-            update: async (newValue: StoreValue<SoukaiIndexedDBSchema, TStoreName>) => {
-                await _cursor.update(newValue);
-
-                const inMemoryKey = this.inMemoryKey(_cursor.key);
-
-                cache.set(inMemoryKey, newValue);
-                this.broadcast({ type: 'set', key: inMemoryKey, value: newValue });
-            },
-            delete: async () => {
-                await _cursor.delete();
-
-                const inMemoryKey = this.inMemoryKey(_cursor.key);
-
-                cache.delete(inMemoryKey);
-                this.broadcast({ type: 'delete', key: inMemoryKey });
-            },
-        } as unknown as InMemoryIDBStoreCursor<TStoreName, T>;
     }
 
     private listenBroadcasts(): void {

@@ -1,4 +1,4 @@
-import { facade, objectWithout, urlRoute } from '@noeldemartin/utils';
+import { Semaphore, facade, objectWithout, urlRoute } from '@noeldemartin/utils';
 import InMemoryIDBStore from 'soukai-bis/lib/internals/InMemoryIDBStore';
 import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import { requireSafeContainerUrl } from 'soukai-bis/lib/internals/urls';
@@ -9,17 +9,21 @@ import type { ModelWithUrl } from 'soukai-bis/models/types';
 
 export class ComputedAttributesCache {
     private store = new InMemoryIDBStore('computedAttributes');
+    private writeSemaphore = new Semaphore(1);
 
     public async set<T extends ModelWithUrl>(model: T, name: string, value: unknown): Promise<void> {
-        const key: [string, string] = [model.static().modelName, model.url];
-        const document = (await this.store.get(key)) ?? {
-            url: model.url,
-            model: model.static().modelName,
-        };
+        await this.writeSemaphore.run(async () => {
+            const key: [string, string] = [model.static().modelName, model.url];
+            const existing = await this.store.get(key);
+            const document = {
+                url: model.url,
+                model: model.static().modelName,
+                ...existing,
+                [name]: value,
+            };
 
-        document[name] = value;
-
-        await this.store.set(key, document);
+            await this.store.set(key, document);
+        });
     }
 
     public async get<TModel extends ModelWithUrl, TValue>(model: TModel, name: string): Promise<TValue | undefined> {
@@ -29,35 +33,42 @@ export class ComputedAttributesCache {
     }
 
     public async invalidate(options: { documentUrls: string[] }): Promise<void> {
-        await this.store.traverse('readwrite', async (cursor) => {
-            const entry = cursor.value;
-            const { model, url: entryUrl, ...attributes } = entry;
-            const modelClass = getBootedModels().get(model);
-            const invalidatedAttributes: (keyof typeof entry)[] = [];
+        if (options.documentUrls.length === 0) {
+            return;
+        }
 
-            if (!modelClass) {
-                return;
-            }
+        await this.writeSemaphore.run(async () => {
+            const updatedEntries: [[string, string], Awaited<ReturnType<typeof this.store.values>>[number]][] = [];
+            const deletedKeys: [string, string][] = [];
 
-            const attributeKeys = Object.keys(attributes);
+            for (const entry of await this.store.values()) {
+                const { model, url: entryUrl, ...attributes } = entry;
+                const modelClass = getBootedModels().get(model);
 
-            for (const attribute of attributeKeys) {
-                const definition = getSchema(modelClass).computed[attribute];
-
-                if (!definition || !this.shouldInvalidateCache(definition, entryUrl, options.documentUrls)) {
+                if (!modelClass) {
                     continue;
                 }
 
-                invalidatedAttributes.push(attribute);
+                const attributeKeys = Object.keys(attributes);
+                const invalidatedAttributes = attributeKeys.filter((attribute) => {
+                    const definition = getSchema(modelClass).computed[attribute];
+
+                    return !!definition && this.shouldInvalidateCache(definition, entryUrl, options.documentUrls);
+                });
+
+                if (invalidatedAttributes.length === 0) {
+                    continue;
+                }
+
+                invalidatedAttributes.length === attributeKeys.length
+                    ? deletedKeys.push([model, entryUrl])
+                    : updatedEntries.push([
+                          [model, entryUrl],
+                          objectWithout(entry, invalidatedAttributes) as typeof entry,
+                      ]);
             }
 
-            if (invalidatedAttributes.length === 0) {
-                return;
-            }
-
-            invalidatedAttributes.length === attributeKeys.length
-                ? await cursor.delete()
-                : await cursor.update(objectWithout(entry, invalidatedAttributes) as typeof entry);
+            await this.store.batch({ set: updatedEntries, delete: deletedKeys });
         });
     }
 
@@ -66,7 +77,7 @@ export class ComputedAttributesCache {
     }
 
     public async clear(): Promise<void> {
-        await this.store.clear();
+        await this.writeSemaphore.run(() => this.store.clear());
     }
 
     private shouldInvalidateCache(

@@ -1,9 +1,12 @@
 import { fakeContainerUrl, fakeDocumentUrl, fakeResourceUrl } from '@noeldemartin/testing';
 import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
+import { bootModels } from 'soukai-bis/models/registry';
+import { defineSchema } from 'soukai-bis/models/schema';
 import type { ModelWithUrl } from 'soukai-bis/models/types';
 import Show from 'soukai-bis/testing/stubs/Show';
 import User from 'soukai-bis/testing/stubs/User';
 import { describe, expect, it } from 'vite-plus/test';
+import { z } from 'zod';
 
 import ComputedAttributesCache from './ComputedAttributesCache';
 
@@ -85,5 +88,45 @@ describe('ComputedAttributesCache', () => {
         // Assert
         expect(await ComputedAttributesCache.get(firstShow, 'pendingEpisodeDates')).toBeUndefined();
         expect(await ComputedAttributesCache.get(secondShow, 'pendingEpisodeDates')).toEqual([now]);
+    });
+
+    it('serializes concurrent invalidations without resurrecting stale attributes', async () => {
+        // Arrange
+        const MultiComputedModelSchema = defineSchema({
+            fields: {
+                name: z.string(),
+            },
+            computed: {
+                documentScoped: () => 'doc',
+                containerScoped: {
+                    invalidationStrategy: 'container',
+                    compute: () => 'container',
+                },
+            },
+        });
+        class MultiComputedModel extends MultiComputedModelSchema {}
+
+        bootModels({ MultiComputedModel });
+
+        const containerUrl = fakeContainerUrl();
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const siblingDocumentUrl = fakeDocumentUrl({ containerUrl });
+        const model = new MultiComputedModel({
+            url: fakeResourceUrl({ documentUrl }),
+            name: 'Item',
+        }) as ModelWithUrl<MultiComputedModel>;
+
+        await ComputedAttributesCache.set(model, 'documentScoped', 'doc');
+        await ComputedAttributesCache.set(model, 'containerScoped', 'container');
+
+        // Act
+        await Promise.all([
+            ComputedAttributesCache.invalidate({ documentUrls: [siblingDocumentUrl] }),
+            ComputedAttributesCache.invalidate({ documentUrls: [documentUrl] }),
+        ]);
+
+        // Assert
+        expect(await ComputedAttributesCache.get(model, 'documentScoped')).toBeUndefined();
+        expect(await ComputedAttributesCache.get(model, 'containerScoped')).toBeUndefined();
     });
 });

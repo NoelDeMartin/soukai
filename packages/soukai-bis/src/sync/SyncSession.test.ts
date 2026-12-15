@@ -688,6 +688,28 @@ describe('SyncSession', () => {
         expect(onSyncCompleted).toHaveBeenCalledWith({ cancelled: false, error: null });
     });
 
+    it('notifies updated documents', async () => {
+        // Arrange
+        const onDocumentUpdated = vi.fn();
+        const documentUrl = 'https://alice.example/posts/hello';
+
+        fakeSyncJob({
+            onRun: (job) =>
+                (job as unknown as { _listeners: ListenersManager<SyncJobListener> })._listeners.emit(
+                    'onDocumentUpdated',
+                    documentUrl,
+                ),
+        });
+
+        await connect({ onDocumentUpdated });
+
+        // Act
+        await session.synchronize();
+
+        // Assert
+        expect(onDocumentUpdated).toHaveBeenCalledWith(documentUrl);
+    });
+
     it('only updates connection properties when disconnecting', async () => {
         // Arrange
         const onUpdated = vi.fn();

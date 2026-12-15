@@ -93,6 +93,7 @@ async function runJob(
             await invaded(session).emit('onFileFailed', event);
         },
         onProfileUpdated: (profile) => invaded(session).profileManager.onProfileUpdated?.(profile),
+        onDocumentUpdated: (url) => invaded(session).emit('onDocumentUpdated', url),
         onFilePushed: (event) => {
             pushedFileUrls.add(event.url);
 

@@ -3,13 +3,14 @@ import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@no
 import { arrayFilter, arraySorted, requireUrlDirectoryName } from '@noeldemartin/utils';
 import type InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
 import JobFailedError from 'soukai-bis/errors/JobFailedError';
+import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/ComputedAttributesCache';
 import type TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import Container from 'soukai-bis/models/ldp/Container';
 import { anyOf } from 'soukai-bis/models/matching/fluent';
 import { bootModels } from 'soukai-bis/models/registry';
 import { defineSchema } from 'soukai-bis/models/schema';
-import type { ModelConstructor } from 'soukai-bis/models/types';
+import type { ModelConstructor, ModelWithUrl } from 'soukai-bis/models/types';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import User from 'soukai-bis/testing/stubs/User';
 import WatchAction from 'soukai-bis/testing/stubs/WatchAction';
@@ -315,6 +316,166 @@ describe('SyncJob', () => {
         // Assert - Subsequent sync
         expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(3, containerUrl, expect.anything());
+    });
+
+    it('notifies updated documents and only invalidates their computed attributes', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const updatedDocumentUrl = fakeDocumentUrl({ containerUrl });
+        const unchangedDocumentUrl = fakeDocumentUrl({ containerUrl });
+        const oldLastModifiedAt = new Date('2023-01-01T00:00:00.000Z');
+        const newLastModifiedAt = new Date('2023-01-02T00:00:00.000Z');
+        const updatedUser = new User({ url: `${updatedDocumentUrl}#it`, name: 'Alice' }) as ModelWithUrl<User>;
+        const unchangedUser = new User({ url: `${unchangedDocumentUrl}#it`, name: 'Bob' }) as ModelWithUrl<User>;
+        const updatedDocumentUrls: string[] = [];
+        const remotePersonTurtle = `
+            ${syncFixture('person.ttl').replace('foaf:name "Third Name"', 'foaf:name "Fourth Name"')}
+
+            <#operation-4>
+                a crdt:SetPropertyOperation ;
+                crdt:resource <#it> ;
+                crdt:property foaf:name ;
+                crdt:value "Fourth Name" ;
+                crdt:date "2021-01-04T00:00:00.000Z"^^xsd:dateTime .
+        `;
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({
+                instanceContainer: containerUrl,
+                forClass: [expandIRI('foaf:Person')],
+            }),
+        ];
+
+        for (const documentUrl of [updatedDocumentUrl, unchangedDocumentUrl]) {
+            await localEngine.createDocument(
+                documentUrl,
+                turtleToQuadsSync(syncFixture('person.ttl', { documentUrl })),
+                { lastModifiedAt: oldLastModifiedAt },
+            );
+        }
+
+        await ComputedAttributesCache.set(updatedUser, 'postTitles', ['Hello']);
+        await ComputedAttributesCache.set(unchangedUser, 'postTitles', ['World']);
+
+        FakeServer.respond(
+            containerUrl,
+            containerTurtle({
+                [updatedDocumentUrl]: { lastModifiedAt: newLastModifiedAt },
+                [unchangedDocumentUrl]: { lastModifiedAt: oldLastModifiedAt },
+            }),
+        );
+        FakeServer.respond(
+            updatedDocumentUrl,
+            FakeResponse.success(remotePersonTurtle, {
+                'Last-Modified': newLastModifiedAt.toUTCString(),
+            }),
+        );
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: true }],
+            onDocumentUpdated: (url) => updatedDocumentUrls.push(url),
+        });
+
+        // Assert
+        expect(updatedDocumentUrls).toEqual([updatedDocumentUrl]);
+        expect(await ComputedAttributesCache.get(updatedUser, 'postTitles')).toBeUndefined();
+        expect(await ComputedAttributesCache.get(unchangedUser, 'postTitles')).toEqual(['World']);
+    });
+
+    it('does not notify documents without content updates', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const lastModifiedAt = new Date('2023-01-01T00:00:00.000Z');
+        const updatedDocumentUrls: string[] = [];
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({
+                instanceContainer: containerUrl,
+                forClass: [expandIRI('foaf:Person')],
+            }),
+        ];
+
+        await localEngine.createDocument(documentUrl, turtleToQuadsSync(syncFixture('person.ttl', { documentUrl })), {
+            lastModifiedAt,
+        });
+
+        FakeServer.respond(containerUrl, containerTurtle({ [documentUrl]: { lastModifiedAt: new Date() } }));
+        FakeServer.respond(
+            documentUrl,
+            FakeResponse.success(syncFixture('person.ttl'), { 'Last-Modified': new Date().toUTCString() }),
+        );
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: true }],
+            onDocumentUpdated: (url) => updatedDocumentUrls.push(url),
+        });
+
+        // Assert
+        expect(FakeServer.getRequests(documentUrl)).toHaveLength(1);
+        expect(updatedDocumentUrls).toEqual([]);
+    });
+
+    it('notifies updated container documents and invalidates their computed attributes', async () => {
+        // Arrange
+        const storageUrl = config.userProfile.storageUrls[0];
+        const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
+        const updatedDocumentUrls: string[] = [];
+        const NamedContainerSchema = defineSchema({
+            rdfClass: 'ldp:Container',
+            fields: {
+                name: string().optional(),
+            },
+            computed: {
+                displayName: (container) => container.name ?? '',
+            },
+        });
+        class NamedContainer extends NamedContainerSchema {}
+
+        bootModels({ NamedContainer });
+
+        const containerModel = new NamedContainer({
+            url: containerUrl,
+            name: 'People',
+        }) as ModelWithUrl<NamedContainer>;
+
+        typeIndex.relatedRegistrations.related = [
+            new TypeRegistration({
+                instanceContainer: containerUrl,
+                forClass: [expandIRI('foaf:Person')],
+            }),
+        ];
+
+        await ComputedAttributesCache.set(containerModel, 'displayName', 'People');
+
+        FakeServer.respond(
+            containerUrl,
+            `
+                @prefix ldp: <http://www.w3.org/ns/ldp#> .
+                @prefix schema: <https://schema.org/> .
+
+                <>
+                    a ldp:Container ;
+                    schema:name "Updated People" .
+            `,
+        );
+
+        // Act
+        await SyncJob.run({
+            ...config,
+            applicationModels: [{ model: User, registration: true }],
+            onDocumentUpdated: (url) => updatedDocumentUrls.push(url),
+        });
+
+        // Assert
+        expect(updatedDocumentUrls).toEqual([containerUrl]);
+        expect(await ComputedAttributesCache.get(containerModel, 'displayName')).toBeUndefined();
     });
 
     it('syncs new local resources', async () => {

@@ -213,6 +213,7 @@ export interface FileFailedEvent {
 
 export interface SyncJobListener extends JobListener<SyncJobResult, SyncJobResult> {
     onFilePushed?(event: FilePushedEvent): unknown;
+    onDocumentUpdated?(url: string): unknown;
     onModelsRegistered?(event: ModelsRegisteredEvent): unknown;
     onModelsRegistrationFailed?(event: ModelsRegistrationFailedEvent): unknown;
     onDocumentFailed?(event: DocumentFailedEvent): unknown;
@@ -251,6 +252,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     private documentFilesConfigsOutdated = false;
     private forcePushFileUrls = new Set<string>();
     private pulledFiles = new Map<string, PulledFiles>();
+    private pulledFileUrls = new Set<string>();
     private updatedDocumentUrls = new Set<string>();
 
     declare private localEngine: LocalEngine;
@@ -304,12 +306,15 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     protected async run(): Promise<SyncJobResult> {
         this.prepareEngines();
 
-        await this.prepareDocumentsLastModifiedAt();
-        await this.prepareDocumentsLocalChanges();
-        await this.syncRemoteDocuments();
-        await this.syncLocalDocuments();
-        await this.downloadFiles();
-        await this.finish();
+        try {
+            await this.prepareDocumentsLastModifiedAt();
+            await this.prepareDocumentsLocalChanges();
+            await this.syncRemoteDocuments();
+            await this.syncLocalDocuments();
+            await this.downloadFiles();
+        } finally {
+            await this.finish();
+        }
 
         return this.getResult();
     }
@@ -386,7 +391,10 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             });
 
             this.documentsLastModifiedAt.set(documentUrl, lastModifiedAt);
-            this.trackUpdatedDocument(documentUrl);
+
+            if (operations.length > 0) {
+                await this.trackUpdatedDocument(documentUrl);
+            }
         } catch (error) {
             if (!isInstanceOf(error, DocumentNotFoundError) || !pushedChanges) {
                 throw error;
@@ -401,7 +409,6 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             });
 
             this.documentsLastModifiedAt.set(documentUrl, recreatedLastModifiedAt);
-            this.trackUpdatedDocument(documentUrl);
         }
     }
 
@@ -521,9 +528,25 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     }
 
     private async finish(): Promise<void> {
-        await ComputedAttributesCache.invalidate({
-            documentUrls: [...this.syncedDocumentUrls, ...this.syncedFileUrls],
-        });
+        if (this.pulledFileUrls.size === 0) {
+            return;
+        }
+
+        await ComputedAttributesCache.invalidate({ documentUrls: Array.from(this.pulledFileUrls) });
+    }
+
+    private async trackUpdatedDocument(url: string): Promise<void> {
+        if (!url.endsWith('/')) {
+            this.updatedDocumentUrls.add(url);
+        }
+
+        await ComputedAttributesCache.invalidate({ documentUrls: [url] });
+        await this._listeners.emit('onDocumentUpdated', url);
+    }
+
+    private trackPulledFile(url: string): void {
+        this.syncedFileUrls.add(url);
+        this.pulledFileUrls.add(url);
     }
 
     private shouldPullDocument(document: SolidDocument): boolean {
@@ -769,7 +792,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 });
 
                 this.documentsLastModifiedAt.set(documentUrl, lastModifiedAt);
-                this.trackUpdatedDocument(documentUrl);
+
+                await this.trackUpdatedDocument(documentUrl);
 
                 return childrenSyncTasks;
             }
@@ -1641,14 +1665,6 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         return lastModifiedAt ? parseDate(lastModifiedAt) : null;
     }
 
-    private trackUpdatedDocument(url: string): void {
-        if (url.endsWith('/')) {
-            return;
-        }
-
-        this.updatedDocumentUrls.add(url);
-    }
-
     private queuePulledFiles(
         url: string,
         localFiles: LocalFile[],
@@ -1751,7 +1767,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
                 await this.localEngine.deleteFile(localFile.url);
 
-                this.syncedFileUrls.add(localFile.url);
+                this.trackPulledFile(localFile.url);
             } catch (error) {
                 pulledAllFiles = false;
 
@@ -1807,7 +1823,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         await this.localEngine.deleteFile(conflict.url);
 
         if (conflict.type === 'file-deleted-remotely') {
-            this.syncedFileUrls.add(conflict.url);
+            this.trackPulledFile(conflict.url);
 
             return;
         }
@@ -1875,7 +1891,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
             availableOffline,
         });
 
-        this.syncedFileUrls.add(remoteFile.url);
+        this.trackPulledFile(remoteFile.url);
     }
 
     private async downloadFiles(): Promise<void> {
@@ -1965,7 +1981,7 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
                 availableOffline: true,
             });
 
-            this.syncedFileUrls.add(url);
+            this.trackPulledFile(url);
         } catch (error) {
             await this.handleFileError(url, error);
         }

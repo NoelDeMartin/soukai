@@ -62,6 +62,7 @@ export interface SyncListener {
     onUpdated?(changes: Partial<SyncProperties>): unknown;
     onContainersUpdated?(modelClass: ModelConstructor, discoveryUrls: string[]): unknown;
     onFileUpdated?(url: string): unknown;
+    onDocumentUpdated?(url: string): unknown;
     onSyncStarted?(): unknown;
     onSyncCompleted?(event: SyncCompletedEvent): unknown;
     onSyncFailed?(error: unknown): unknown;

@@ -98,6 +98,11 @@ describe('Computed Attributes', () => {
         expectTypeOf<Show['pendingEpisodeDates']>().toEqualTypeOf<ComputedAttribute<Date[]>>();
     });
 
+    it('returns computed attribute names from the schema', () => {
+        expect(User.getComputedAttributeNames()).toEqual(['postTitles']);
+        expect(Post.getComputedAttributeNames()).toEqual([]);
+    });
+
     it('inherits definitions from base schemas', () => {
         // Arrange
         const ExtendedUser = defineSchema(User, {

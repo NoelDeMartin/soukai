@@ -281,6 +281,10 @@ export default class Model<
         );
     }
 
+    public static getComputedAttributeNames(): string[] {
+        return Object.keys(getSchema(this).computed);
+    }
+
     public static hasComputedAttribute(name: string): boolean {
         return name in getSchema(this).computed;
     }
