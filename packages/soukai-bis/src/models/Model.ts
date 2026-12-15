@@ -27,7 +27,7 @@ import type Engine from 'soukai-bis/engines/Engine';
 import { hasLocalDeletions } from 'soukai-bis/engines/local-changes';
 import type { LocalEngineWriteOptions } from 'soukai-bis/engines/LocalEngine';
 import { getEngine, getRemoteEngine, requireEngine, requireRemoteEngine } from 'soukai-bis/engines/state';
-import { isLocalEngine } from 'soukai-bis/engines/utils';
+import { isLocalEngine, isSolidEngine } from 'soukai-bis/engines/utils';
 import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
 import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
 import InvalidAttributeError from 'soukai-bis/errors/InvalidAttributeError';
@@ -1544,6 +1544,7 @@ export default class Model<
         const date = options.date ?? new Date();
         const engine: Engine<object, LocalEngineWriteOptions> = this.static().requireEngine();
         const localEngine = isLocalEngine(engine) ? engine : null;
+        const serializeOptions = isSolidEngine(engine) ? { primaryModel: this } : undefined;
 
         if (this._documentExists) {
             const documentUrl = this.requireDocumentUrl();
@@ -1623,7 +1624,7 @@ export default class Model<
                 const documentModels = this.getDocumentModels().filter((model) => !model._markedForDeletion);
                 const localChanges = localEngine && createdModelsLocalChanges(documentModels, date);
                 const mintsUrls = getSchema(this.static()).mintsUrls;
-                const quads = serializeToRDF(documentModels);
+                const quads = serializeToRDF(documentModels, serializeOptions);
                 const document = await engine.createDocumentInContainer(
                     this.requireContainerUrl(),
                     mintsUrls ? quads : convertToRelativeQuads(quads, documentUrl),
@@ -1653,7 +1654,7 @@ export default class Model<
 
                 await engine.createDocument(
                     this.requireDocumentUrl(),
-                    serializeToRDF(documentModels),
+                    serializeToRDF(documentModels, serializeOptions),
                     localChanges ? { localChanges } : undefined,
                 );
             };

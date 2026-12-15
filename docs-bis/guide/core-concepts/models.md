@@ -470,6 +470,14 @@ In order to keep track of when resources have been created or modified, timestam
     crdt:updatedAt "2021-01-30T11:47:24Z"^^xsd:dateTime .
 ```
 
+### Other features
+
+You can learn more about other features related with RDF serialization in the [Bag of Tricks](../advanced/bag-of-tricks.md) guide:
+
+- [Converting to and from RDF](../advanced/bag-of-tricks.md#converting-to-and-from-rdf) — serialize models to quads, Turtle, or JSON-LD, and load models directly from RDF.
+- [Fixing malformed attributes](../advanced/bag-of-tricks.md#fixing-malformed-attributes) — detect and rewrite RDF values stored with unexpected term types or datatypes.
+- [Document links](../advanced/bag-of-tricks.md#document-links) — configure `foaf:primaryTopic` and `schema:mainEntityOfPage` links written when creating Solid documents.
+
 ## Extending models
 
 You can extend the schema of an existing model passing it as the first argument of `defineSchema`.

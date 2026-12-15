@@ -33,13 +33,18 @@ describe('CRUD', () => {
         expect(FakeServer.fetchSpy.mock.calls[1]?.[1]?.body).toEqualSparql(`
             INSERT DATA {
                 @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                @prefix schema: <https://schema.org/> .
                 @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
                 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                <>
+                    foaf:primaryTopic <#it> .
 
                 <#it>
                     a foaf:Person ;
                     foaf:name "${name}" ;
-                    foaf:age ${age} .
+                    foaf:age ${age} ;
+                    schema:mainEntityOfPage <> .
 
                 <#it-metadata>
                     a crdt:Metadata ;
@@ -90,12 +95,17 @@ describe('CRUD', () => {
         expect(request?.headers).toEqual(expect.objectContaining({ Slug: expect.any(String) }));
         expect(request?.body).toEqualTurtle(`
             @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+            @prefix schema: <https://schema.org/> .
             @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
             @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
+            <>
+                foaf:primaryTopic <#it> .
+
             <#it>
                 a foaf:Person ;
-                foaf:name "${name}" .
+                foaf:name "${name}" ;
+                schema:mainEntityOfPage <> .
 
             <#it-metadata>
                 a crdt:Metadata ;
@@ -178,13 +188,18 @@ describe('CRUD', () => {
         expect(request).toBeDefined();
         expect(request?.headers).not.toHaveProperty('Slug');
         expect(request?.body).toEqualTurtle(`
+            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
             @prefix schema: <https://schema.org/> .
             @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
             @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
+            <>
+                foaf:primaryTopic <#it> .
+
             <#it>
                 a schema:Stub ;
-                schema:name "Alice" .
+                schema:name "Alice" ;
+                schema:mainEntityOfPage <> .
 
             <#it-metadata>
                 a crdt:Metadata ;
@@ -306,5 +321,172 @@ describe('CRUD', () => {
                 method: 'DELETE',
             }),
         );
+    });
+
+    it('Deletes primary model and its document links in shared documents', async () => {
+        // Arrange
+        const documentUrl = fakeDocumentUrl();
+        const alice = new User({ url: `${documentUrl}#alice`, name: 'Alice' }, { exists: true });
+        const documentTurtle = `
+            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+            @prefix schema: <https://schema.org/> .
+
+            <>
+                foaf:primaryTopic <#alice> .
+
+            <#alice>
+                a foaf:Person ;
+                foaf:name "Alice" ;
+                schema:mainEntityOfPage <> .
+
+            <#bob>
+                a foaf:Person ;
+                foaf:name "Bob" .
+        `;
+
+        FakeServer.respondOnce(documentUrl, documentTurtle); // GET for delete check
+        FakeServer.respondOnce(documentUrl, documentTurtle); // GET for updateDocument
+        FakeServer.respondOnce(documentUrl, FakeResponse.success()); // PATCH
+
+        // Act
+        await alice.delete();
+
+        // Assert
+        expect(alice.exists()).toBe(false);
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
+        expect(FakeServer.fetch).toHaveBeenNthCalledWith(
+            3,
+            documentUrl,
+            expect.objectContaining({
+                method: 'PATCH',
+            }),
+        );
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(`
+            DELETE DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                @prefix schema: <https://schema.org/> .
+
+                <> foaf:primaryTopic <#alice> .
+
+                <#alice>
+                    a foaf:Person ;
+                    foaf:name "Alice" ;
+                    schema:mainEntityOfPage <> .
+            }
+        `);
+    });
+
+    it('Configures rdfDocumentLinks in schema when creating Solid documents', async () => {
+        // Arrange
+        class DefaultLinkModel extends defineSchema({
+            rdfContext: 'https://schema.org/',
+            rdfClass: 'Thing',
+            timestamps: false,
+            fields: { name: z.string() },
+        }) {}
+
+        class DisabledLinkModel extends defineSchema(DefaultLinkModel, {
+            rdfDocumentLinks: false,
+        }) {}
+
+        class InheritedDisabledModel extends defineSchema(DisabledLinkModel, {}) {}
+
+        class ReenabledLinkModel extends defineSchema(DisabledLinkModel, {
+            rdfDocumentLinks: true,
+        }) {}
+
+        class DirectionalLinkModel extends defineSchema(DefaultLinkModel, {
+            rdfDocumentLinks: {
+                documentToResource: ['schema:mainEntity'],
+                resourceToDocument: ['foaf:isPrimaryTopicOf', 'schema:mainEntityOfPage'],
+            },
+        }) {}
+
+        class HashlessModel extends defineSchema(DefaultLinkModel, {
+            rdfDefaultResourceHash: '',
+        }) {}
+
+        bootModels({
+            DefaultLinkModel,
+            DisabledLinkModel,
+            InheritedDisabledModel,
+            ReenabledLinkModel,
+            DirectionalLinkModel,
+            HashlessModel,
+        });
+
+        for (let i = 0; i < 5; i++) {
+            FakeServer.respondOnce('*', FakeResponse.notFound());
+            FakeServer.respondOnce('*', FakeResponse.created());
+        }
+
+        // Act
+        await DisabledLinkModel.create({ name: 'Disabled' });
+        await InheritedDisabledModel.create({ name: 'Inherited' });
+        await ReenabledLinkModel.create({ name: 'Reenabled' });
+        await DirectionalLinkModel.create({ name: 'Directional' });
+        await HashlessModel.create({ name: 'Hashless' });
+
+        // Assert
+        expect(FakeServer.fetchSpy.mock.calls[1]?.[1]?.body).toEqualSparql(`
+            INSERT DATA {
+                @prefix schema: <https://schema.org/> .
+
+                <#it>
+                    a schema:Thing ;
+                    schema:name "Disabled" .
+            }
+        `);
+
+        expect(FakeServer.fetchSpy.mock.calls[3]?.[1]?.body).toEqualSparql(`
+            INSERT DATA {
+                @prefix schema: <https://schema.org/> .
+
+                <#it>
+                    a schema:Thing ;
+                    schema:name "Inherited" .
+            }
+        `);
+
+        expect(FakeServer.fetchSpy.mock.calls[5]?.[1]?.body).toEqualSparql(`
+            INSERT DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                @prefix schema: <https://schema.org/> .
+
+                <>
+                    foaf:primaryTopic <#it> .
+
+                <#it>
+                    a schema:Thing ;
+                    schema:name "Reenabled" ;
+                    schema:mainEntityOfPage <> .
+            }
+        `);
+
+        expect(FakeServer.fetchSpy.mock.calls[7]?.[1]?.body).toEqualSparql(`
+            INSERT DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                @prefix schema: <https://schema.org/> .
+
+                <>
+                    schema:mainEntity <#it> .
+
+                <#it>
+                    a schema:Thing ;
+                    schema:name "Directional" ;
+                    foaf:isPrimaryTopicOf <> ;
+                    schema:mainEntityOfPage <> .
+            }
+        `);
+
+        expect(FakeServer.fetchSpy.mock.calls[9]?.[1]?.body).toEqualSparql(`
+            INSERT DATA {
+                @prefix schema: <https://schema.org/> .
+
+                <>
+                    a schema:Thing ;
+                    schema:name "Hashless" .
+            }
+        `);
     });
 });

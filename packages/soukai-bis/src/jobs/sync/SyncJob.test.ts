@@ -150,7 +150,15 @@ describe('SyncJob', () => {
         expect(FakeServer.fetch).toHaveBeenNthCalledWith(2, documentUrl, expect.anything());
 
         expect(FakeServer.fetchSpy.mock.calls[1]?.[1]?.body).toEqualSparql(`
-            INSERT DATA { ${syncFixture('person.ttl')} }
+            INSERT DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                @prefix schema: <https://schema.org/> .
+
+                <> foaf:primaryTopic <#it> .
+                <#it> schema:mainEntityOfPage <> .
+
+                ${syncFixture('person.ttl')}
+            }
         `);
 
         expect(FakeServer.fetchSpy.mock.calls[7]?.[1]?.body).toEqualSparql(

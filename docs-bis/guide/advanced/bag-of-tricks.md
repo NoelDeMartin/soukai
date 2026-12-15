@@ -225,6 +225,46 @@ await alice.save({ containerUrl: 'https://example.org/people/', postToContainer:
 
 If you want to do this for all the models of a given class, you can [disable url minting](../core-concepts/models.md#disabling-url-minting) in the schema instead.
 
+## Document links
+
+When a model creates a new document on a Solid POD (either directly with `SolidEngine` or when pushed via `SyncJob`), Soukai links the document to its primary resource whenever the resource url has a hash fragment (such as `#it`). By default, it adds `foaf:primaryTopic` from the document to the resource and `schema:mainEntityOfPage` from the resource to the document:
+
+```turtle
+@prefix foaf: <http://xmlns.com/foaf/0.1/>.
+@prefix schema: <https://schema.org/>.
+
+<> foaf:primaryTopic <#it> .
+
+<#it>
+    a foaf:Person ;
+    foaf:name "Alice" ;
+    schema:mainEntityOfPage <> .
+```
+
+You can configure or disable this behavior with the `rdfDocumentLinks` option in the schema:
+
+```ts
+import { defineSchema } from 'soukai-bis';
+import { string } from 'zod';
+
+// Disable document links
+export default defineSchema({
+    rdfDocumentLinks: false,
+    fields: { name: string() },
+});
+
+// Customize predicates in either direction
+export default defineSchema({
+    rdfDocumentLinks: {
+        documentToResource: ['foaf:primaryTopic', 'schema:mainEntity'],
+        resourceToDocument: ['schema:mainEntityOfPage'],
+    },
+    fields: { name: string() },
+});
+```
+
+Keep in mind that document links are only written to Solid PODs—they are omitted from local engines and when [converting to RDF](#converting-to-and-from-rdf), and they aren't tracked by CRDT history.
+
 ## Namespacing browser storage
 
 In the browser, Soukai stores everything in an IndexedDB database called `soukai`. This includes the documents of the `IndexedDBEngine`, the [local changes](./local-first.md#synchronizing) pending to be synchronized, and the [computed attributes](./caching.md) cache. It also uses a `BroadcastChannel` named after it to keep browser tabs in sync.

@@ -1,7 +1,7 @@
-import { RDFNamedNode } from '@noeldemartin/solid-utils';
+import { RDFNamedNode, RDFQuad } from '@noeldemartin/solid-utils';
 import type { SolidDocument } from '@noeldemartin/solid-utils';
 import { arrayFilter, arrayFrom, arrayUnique, invade, objectWithoutEmpty, required, tap } from '@noeldemartin/utils';
-import type { Quad_Object } from '@rdfjs/types';
+import type { Quad, Quad_Object } from '@rdfjs/types';
 import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourceOperation';
 import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation';
 import { requireEngine } from 'soukai-bis/engines/state';
@@ -411,6 +411,29 @@ function getDeletedResourceUrls(models: ModelWithUrl[], document: SolidDocument)
     ]);
 }
 
+function getDeletedModelDocumentLinkQuads(models: ModelWithUrl[], document: SolidDocument): Quad[] {
+    const linkQuads: Quad[] = [];
+    const documentNode = new RDFNamedNode(document.url);
+
+    for (const model of models) {
+        const { documentToResource } = getSchema(model.static()).rdfDocumentLinks;
+
+        if (documentToResource.length === 0) {
+            continue;
+        }
+
+        const resourceNode = new RDFNamedNode(model.url);
+
+        for (const predicate of documentToResource) {
+            if (document.contains(documentNode, predicate, resourceNode)) {
+                linkQuads.push(new RDFQuad(documentNode, predicate, resourceNode));
+            }
+        }
+    }
+
+    return linkQuads;
+}
+
 export function getDeletedModelsCrdtModels(models: Model[]): Set<Model> {
     const deletedModels = models.filter((model) => model.isMarkedForDeletion());
 
@@ -423,7 +446,14 @@ export function deletingModelsEmptiesDocument(
     recordsLocalChanges: (model: Model) => boolean = () => false,
 ): boolean {
     const deletedResourceUrls = getDeletedResourceUrls(models, document);
-    const leavesOtherResources = document.getQuads().some((quad) => !deletedResourceUrls.includes(quad.subject.value));
+    const deletedDocumentLinks = getDeletedModelDocumentLinkQuads(models, document);
+    const leavesOtherResources = document
+        .getQuads()
+        .some(
+            (quad) =>
+                !deletedResourceUrls.includes(quad.subject.value) &&
+                !deletedDocumentLinks.some((linkQuad) => linkQuad.equals(quad)),
+        );
     const leavesTombstones = models.some((model) => shouldLeaveTombstone(model, recordsLocalChanges));
 
     return !leavesOtherResources && !leavesTombstones;
@@ -455,6 +485,22 @@ export function getDeleteModelsOperations(
     const operations: EngineOperation[] = getDeletedResourceUrls(models, document).map(
         (resourceUrl) => new DeleteResourceOperation(resourceUrl),
     );
+    const deletedDocumentLinks = getDeletedModelDocumentLinkQuads(models, document);
+
+    if (deletedDocumentLinks.length > 0) {
+        const RemovePropertyOperation = requireBootedModel('RemovePropertyOperation');
+
+        for (const quad of deletedDocumentLinks) {
+            operations.push(
+                new RemovePropertyOperation({
+                    resourceUrl: quad.subject.value,
+                    property: quad.predicate.value,
+                    value: [quad.object.value],
+                    date,
+                }).setNamedNode(true),
+            );
+        }
+    }
 
     for (const model of models) {
         if (!shouldLeaveTombstone(model, recordsLocalChanges)) {

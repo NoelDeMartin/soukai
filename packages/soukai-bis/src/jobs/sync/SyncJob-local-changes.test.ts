@@ -89,13 +89,18 @@ describe('SyncJob local changes', () => {
         );
         expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(`
             INSERT DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
                 @prefix schema: <https://schema.org/> .
                 @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
                 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
+                <>
+                    foaf:primaryTopic <#it> .
+
                 <#it>
                     a schema:Movie ;
-                    schema:name "Spirited Away" .
+                    schema:name "Spirited Away" ;
+                    schema:mainEntityOfPage <> .
 
                 <#it-metadata>
                     a crdt:Metadata ;
@@ -439,9 +444,17 @@ describe('SyncJob local changes', () => {
 
         // Assert
         expect(FakeServer.fetch).toHaveBeenCalledTimes(3);
-        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(
-            `INSERT DATA { ${syncFixture('movie.ttl')} }`,
-        );
+        expect(FakeServer.fetchSpy.mock.calls[2]?.[1]?.body).toEqualSparql(`
+            INSERT DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                @prefix schema: <https://schema.org/> .
+
+                <> foaf:primaryTopic <#it> .
+                <#it> schema:mainEntityOfPage <> .
+
+                ${syncFixture('movie.ttl')}
+            }
+        `);
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).toBeNull();
     });
 
@@ -577,6 +590,132 @@ describe('SyncJob local changes', () => {
         expect((await localEngine.getDocumentLocalChanges(documentUrl))?.resources[actionUrl]).toEqual({
             createdAt: expect.any(Date),
         });
+    });
+
+    it('does not rewrite local documents on subsequent syncs after pushing document links', async () => {
+        // Arrange
+        vi.setSystemTime(new Date('2022-01-01T00:00:00.000Z'));
+
+        trackLocalChanges(Movie);
+
+        const movie = await Movie.createAt(containerUrl, { title: 'Spirited Away' });
+        const movieDocumentUrl = movie.requireDocumentUrl();
+        const remoteLastModified = new Date('2022-01-01T00:00:00.000Z');
+
+        FakeServer.respondOnce(containerUrl, containerTurtle([]));
+        FakeServer.respondOnce(movieDocumentUrl, FakeResponse.notFound());
+        FakeServer.respondOnce(
+            movieDocumentUrl,
+            FakeResponse.created('', { 'Last-Modified': remoteLastModified.toUTCString() }),
+        );
+
+        await syncMovies();
+
+        const updateLocalSpy = vi.spyOn(localEngine, 'updateDocument');
+
+        FakeServer.respondOnce(
+            containerUrl,
+            `
+                @prefix ldp: <http://www.w3.org/ns/ldp#> .
+                @prefix purl: <http://purl.org/dc/terms/> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                <> a ldp:Container ; ldp:contains <${movieDocumentUrl}> .
+
+                <${movieDocumentUrl}>
+                    a ldp:Resource ;
+                    purl:modified "${remoteLastModified.toISOString()}"^^xsd:dateTime .
+            `,
+        );
+
+        // Act
+        await syncMovies();
+
+        // Assert
+        expect(updateLocalSpy).not.toHaveBeenCalledWith(movieDocumentUrl, expect.anything(), expect.anything());
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(4);
+    });
+
+    it('removes remote document links when syncing local deletions', async () => {
+        // Arrange
+        vi.setSystemTime(new Date('2022-01-01T00:00:00.000Z'));
+
+        trackLocalChanges(Movie);
+
+        const movie = await Movie.createAt(containerUrl, { title: 'Spirited Away' });
+        const movieDocumentUrl = movie.requireDocumentUrl();
+        const remoteTurtle = `
+            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+            @prefix schema: <https://schema.org/> .
+            @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+            @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+            <> foaf:primaryTopic <#it> .
+
+            <#it>
+                a schema:Movie ;
+                schema:name "Spirited Away" ;
+                schema:mainEntityOfPage <> .
+
+            <#it-metadata>
+                a crdt:Metadata ;
+                crdt:resource <#it> ;
+                crdt:createdAt "2022-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                crdt:updatedAt "2022-01-01T00:00:00.000Z"^^xsd:dateTime .
+        `;
+
+        FakeServer.respondOnce(containerUrl, containerTurtle([]));
+        FakeServer.respondOnce(movieDocumentUrl, FakeResponse.notFound());
+        FakeServer.respondOnce(movieDocumentUrl, FakeResponse.created());
+
+        await syncMovies();
+
+        vi.setSystemTime(new Date('2022-01-02T00:00:00.000Z'));
+
+        await movie.delete();
+
+        FakeServer.respondOnce(containerUrl, containerTurtle([movieDocumentUrl]));
+        FakeServer.respondOnce(movieDocumentUrl, remoteTurtle);
+        FakeServer.respondOnce(movieDocumentUrl, FakeResponse.success());
+
+        // Act
+        await syncMovies();
+
+        // Assert
+        const patchRequest = FakeServer.fetchSpy.mock.calls[5]?.[1];
+
+        expect(FakeServer.fetch).toHaveBeenCalledTimes(6);
+        expect(patchRequest?.method).toBe('PATCH');
+        expect(patchRequest?.body).toEqualSparql(`
+            DELETE DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+                @prefix schema: <https://schema.org/> .
+                @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                <> foaf:primaryTopic <#it> .
+
+                <#it>
+                    a schema:Movie ;
+                    schema:name "Spirited Away" ;
+                    schema:mainEntityOfPage <> .
+
+                <#it-metadata>
+                    a crdt:Metadata ;
+                    crdt:resource <#it> ;
+                    crdt:createdAt "2022-01-01T00:00:00.000Z"^^xsd:dateTime ;
+                    crdt:updatedAt "2022-01-01T00:00:00.000Z"^^xsd:dateTime .
+            } ;
+            INSERT DATA {
+                @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+                <#it-tombstone>
+                    a crdt:Tombstone ;
+                    crdt:resource <#it> ;
+                    crdt:deletedAt "2022-01-02T00:00:00.000Z"^^xsd:dateTime .
+            }
+        `);
     });
 
     async function syncMovies(): Promise<void> {

@@ -15,6 +15,7 @@ import {
     urlRoute,
     weakMemo,
 } from '@noeldemartin/utils';
+import type { Quad } from '@rdfjs/types';
 import {
     clearPushedLocalChanges,
     isCreatedLocalChange,
@@ -36,7 +37,7 @@ import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourc
 import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation';
 import type SolidEngine from 'soukai-bis/engines/SolidEngine';
 import { getEngine, getRemoteEngine } from 'soukai-bis/engines/state';
-import { isLocalEngine } from 'soukai-bis/engines/utils';
+import { isLocalEngine, isSolidEngine } from 'soukai-bis/engines/utils';
 import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
 import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
 import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
@@ -55,6 +56,7 @@ import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/Compu
 import { getResourceOperationUrls } from 'soukai-bis/models/concerns/crdts';
 import type Operation from 'soukai-bis/models/crdts/Operation';
 import { getSchema } from 'soukai-bis/models/internals/model';
+import { createDocumentLinkQuads } from 'soukai-bis/models/internals/rdf';
 import TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 import type { TypeIndexRegistration } from 'soukai-bis/models/interop/TypeIndex';
 import type TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
@@ -1235,7 +1237,10 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         }
 
         try {
-            const remoteDocument = await this.remoteEngine.createDocument(localDocument.url, quads);
+            const remoteDocument = await this.remoteEngine.createDocument(
+                localDocument.url,
+                this.withDocumentLinks(localDocument, quads),
+            );
 
             return { remoteDocument, mergedWithExistingDocument: false };
         } catch (error) {
@@ -1247,6 +1252,44 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
             return { remoteDocument: error.document, mergedWithExistingDocument: true };
         }
+    }
+
+    private withDocumentLinks(localDocument: SolidDocument, quads: Quad[]): Quad[] {
+        if (!isSolidEngine(this.remoteEngine)) {
+            return quads;
+        }
+
+        const primaryResources = Array.from(getDocumentPrimaryResources(localDocument, this.syncedModels).entries())
+            .map(([resourceUrl, rdfClasses]) => ({
+                resourceUrl,
+                models: this.syncedModels.filter((model) => model.matchesRDFClasses(rdfClasses)),
+            }))
+            .filter(({ resourceUrl, models }) => resourceUrl !== localDocument.url && models.length > 0);
+
+        const primaryResource = primaryResources.length === 1 ? primaryResources[0] : undefined;
+
+        if (!primaryResource) {
+            return quads;
+        }
+
+        const { resourceUrl, models } = primaryResource;
+        const addedQuads: Quad[] = [];
+
+        for (const model of models) {
+            for (const linkQuad of createDocumentLinkQuads(
+                localDocument.url,
+                resourceUrl,
+                getSchema(model).rdfDocumentLinks,
+            )) {
+                if (quads.some((quad) => quad.equals(linkQuad)) || addedQuads.some((quad) => quad.equals(linkQuad))) {
+                    continue;
+                }
+
+                addedQuads.push(linkQuad);
+            }
+        }
+
+        return addedQuads.length > 0 ? [...quads, ...addedQuads] : quads;
     }
 
     private async getPulledDocumentUpdates(remoteDocument: SolidDocument): Promise<EngineOperation[]> {

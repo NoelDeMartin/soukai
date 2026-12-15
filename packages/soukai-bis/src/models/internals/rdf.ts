@@ -1,15 +1,54 @@
 import { RDFNamedNode, RDFQuad } from '@noeldemartin/solid-utils';
 import type { SolidDocument } from '@noeldemartin/solid-utils';
-import { tap, weakMemo } from '@noeldemartin/utils';
+import { tap, urlRoute, weakMemo } from '@noeldemartin/utils';
 import type { Quad, Term } from '@rdfjs/types';
 import { RDF_TYPE } from 'soukai-bis/lib/internals/rdf';
 import { getFieldRDFProperties, getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
+import type { SchemaDocumentLinks } from 'soukai-bis/models/schema';
 import { castToRDF } from 'soukai-bis/zod/utils';
 
 const BLANK_NODE_IRI_PREFIX = 'local://blank-node#';
 
+function getModelSubjectUrl(model: Model): string {
+    if (model.url) {
+        return model.url;
+    }
+
+    const { rdfDefaultResourceHash } = getSchema(model.static());
+
+    return rdfDefaultResourceHash ? `#${rdfDefaultResourceHash}` : '';
+}
+
+function serializeDocumentLinks(model: Model): Quad[] {
+    const resourceUrl = getModelSubjectUrl(model);
+    const documentUrl = model.url ? urlRoute(model.url) : '';
+
+    return createDocumentLinkQuads(documentUrl, resourceUrl, getSchema(model.static()).rdfDocumentLinks);
+}
+
 export const quadsSourceDocumentUrls = new WeakMap<Quad[], string>();
+
+export interface SerializeToRDFOptions {
+    primaryModel?: Model;
+}
+
+export function createDocumentLinkQuads(documentUrl: string, resourceUrl: string, links: SchemaDocumentLinks): Quad[] {
+    if (
+        resourceUrl === documentUrl ||
+        (links.documentToResource.length === 0 && links.resourceToDocument.length === 0)
+    ) {
+        return [];
+    }
+
+    const resourceNode = new RDFNamedNode(resourceUrl);
+    const documentNode = new RDFNamedNode(documentUrl);
+
+    return [
+        ...links.documentToResource.map((predicate) => new RDFQuad(documentNode, predicate, resourceNode)),
+        ...links.resourceToDocument.map((predicate) => new RDFQuad(resourceNode, predicate, documentNode)),
+    ];
+}
 
 export function isBlankNodeUrl(url: string | null | undefined): boolean {
     return !!url?.startsWith(BLANK_NODE_IRI_PREFIX);
@@ -66,12 +105,12 @@ export function getDocumentQuads(document: SolidDocument): Quad[] {
     );
 }
 
-export function serializeToRDF(models: Model[]): Quad[] {
+export function serializeToRDF(models: Model[], options: SerializeToRDFOptions = {}): Quad[] {
     const statements: Quad[] = [];
 
     for (const model of models) {
-        const { fields, rdfDefaultResourceHash, rdfClasses } = getSchema(model.static());
-        const subject = new RDFNamedNode(model.url ?? `#${rdfDefaultResourceHash}`);
+        const { fields, rdfClasses } = getSchema(model.static());
+        const subject = new RDFNamedNode(getModelSubjectUrl(model));
 
         for (const rdfClass of rdfClasses.classes) {
             statements.push(new RDFQuad(subject, RDF_TYPE, rdfClass));
@@ -92,6 +131,10 @@ export function serializeToRDF(models: Model[]): Quad[] {
                 }
             }
         }
+    }
+
+    if (options.primaryModel) {
+        statements.push(...serializeDocumentLinks(options.primaryModel));
     }
 
     return statements;

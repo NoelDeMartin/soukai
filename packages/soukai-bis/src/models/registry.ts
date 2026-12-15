@@ -1,5 +1,6 @@
 import { RDFNamedNode } from '@noeldemartin/solid-utils';
 import { fail } from '@noeldemartin/utils';
+import type { NamedNode } from '@rdfjs/types';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 
 import { getSchema } from './internals/model';
@@ -21,6 +22,14 @@ function replacePrefix(iri: string, entries: [string, string][]): string | null 
     }
 
     return null;
+}
+
+function replaceNamedNodePrefixes(nodes: NamedNode[], entries: [string, string][]): NamedNode[] {
+    return nodes.map((node) => {
+        const replaced = replacePrefix(node.value, entries);
+
+        return replaced ? new RDFNamedNode(replaced) : node;
+    });
 }
 
 export interface ModelsRegistry {}
@@ -129,19 +138,16 @@ export function replaceRDFPrefixes(replacements: Record<string, string>): void {
 
         schema.rdfClasses = new RDFClassesMatcher(
             schema.rdfClasses.match,
-            schema.rdfClasses.classes.map((rdfClass) => {
-                const replaced = replacePrefix(rdfClass.value, entries);
-
-                return replaced ? new RDFNamedNode(replaced) : rdfClass;
-            }),
+            replaceNamedNodePrefixes(schema.rdfClasses.classes, entries),
         );
 
         for (const [field, properties] of Object.entries(schema.rdfFieldProperties)) {
-            schema.rdfFieldProperties[field] = properties.map((property) => {
-                const replaced = replacePrefix(property.value, entries);
-
-                return replaced ? new RDFNamedNode(replaced) : property;
-            });
+            schema.rdfFieldProperties[field] = replaceNamedNodePrefixes(properties, entries);
         }
+
+        schema.rdfDocumentLinks = {
+            documentToResource: replaceNamedNodePrefixes(schema.rdfDocumentLinks.documentToResource, entries),
+            resourceToDocument: replaceNamedNodePrefixes(schema.rdfDocumentLinks.resourceToDocument, entries),
+        };
     }
 }

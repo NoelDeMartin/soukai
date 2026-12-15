@@ -1,5 +1,5 @@
 import { RDFNamedNode, RDFQuad, SolidDocument } from '@noeldemartin/solid-utils';
-import { arrayFilter, objectFromEntries, required } from '@noeldemartin/utils';
+import { arrayFilter, arrayUnique, objectFromEntries, required } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
 import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourceOperation';
 import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation';
@@ -30,6 +30,8 @@ import type Operation from 'soukai-bis/models/crdts/Operation';
 import type PropertyOperation from 'soukai-bis/models/crdts/PropertyOperation';
 import SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
 import Tombstone from 'soukai-bis/models/crdts/Tombstone';
+import { getSchema } from 'soukai-bis/models/internals/model';
+import { getBootedModels, requireBootedModel } from 'soukai-bis/models/registry';
 import type { TimestampField } from 'soukai-bis/models/schema';
 import type { ModelWithUrl } from 'soukai-bis/models/types';
 
@@ -329,8 +331,35 @@ function getDeletedResourcesDocumentOperations({
         documentOperations.push(new DeleteResourceOperation(operationUrl));
     }
 
+    const documentNode = new RDFNamedNode(document.url);
+    const documentLinkPredicates = arrayUnique(
+        Array.from(getBootedModels().values()).flatMap((model) =>
+            getSchema(model).rdfDocumentLinks.documentToResource.map((predicate) => predicate.value),
+        ),
+    ).map((predicate) => new RDFNamedNode(predicate));
+    const RemovePropertyOperation = requireBootedModel('RemovePropertyOperation');
+
     for (const resourceUrl of deletedResourceUrls) {
         documentOperations.push(new DeleteResourceOperation(resourceUrl));
+
+        const resourceNode = new RDFNamedNode(resourceUrl);
+        const deletedAt =
+            otherDocumentTombstones.find((tombstone) => tombstone.resourceUrl === resourceUrl)?.deletedAt ?? new Date();
+
+        for (const predicate of documentLinkPredicates) {
+            if (!document.contains(documentNode, predicate, resourceNode)) {
+                continue;
+            }
+
+            documentOperations.push(
+                new RemovePropertyOperation({
+                    resourceUrl: document.url,
+                    property: predicate.value,
+                    value: [resourceUrl],
+                    date: deletedAt,
+                }).setNamedNode(true),
+            );
+        }
     }
 
     return documentOperations;

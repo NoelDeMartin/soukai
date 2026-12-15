@@ -50,6 +50,10 @@ export function updateModelSchema(modelClass: ModelConstructor, overrides: Schem
                       new RDFNamedNode(`${overrides.rdfContext.default}${modelClass.modelName}`),
                   ]),
         rdfDefaultResourceHash: overrides.rdfDefaultResourceHash,
+        rdfDocumentLinks: {
+            documentToResource: [...overrides.rdfDocumentLinks.documentToResource],
+            resourceToDocument: [...overrides.rdfDocumentLinks.resourceToDocument],
+        },
         rdfFieldProperties: { ...overrides.rdfFieldProperties },
         slug: overrides.slug,
     };

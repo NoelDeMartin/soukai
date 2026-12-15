@@ -1,11 +1,16 @@
 INSERT DATA {
     @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+    @prefix schema: <https://schema.org/> .
     @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
     @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
+    <>
+        foaf:primaryTopic <#it> .
+
     <#it>
         a foaf:Person ;
-        foaf:name "Griffith" .
+        foaf:name "Griffith" ;
+        schema:mainEntityOfPage <> .
 
     <#it-metadata>
         a crdt:Metadata ;

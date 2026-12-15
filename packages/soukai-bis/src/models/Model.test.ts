@@ -900,4 +900,86 @@ describe('Model', () => {
             stopTrackingLocalChanges(FollowAction);
         }
     });
+
+    it('omits document links when serializing models', async () => {
+        // Arrange
+        setEngine(new SolidEngine({ fetch: FakeServer.fetch }));
+
+        const documentUrl = fakeDocumentUrl();
+        const createdDocumentTurtle = `
+            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+            @prefix schema: <https://schema.org/> .
+
+            <> foaf:primaryTopic <#alice> .
+
+            <#alice>
+                a foaf:Person ;
+                foaf:name "Alice" ;
+                schema:mainEntityOfPage <> .
+        `;
+
+        FakeServer.respondOnce(documentUrl, FakeResponse.notFound()); // Check before creating alice
+        FakeServer.respondOnce(documentUrl, FakeResponse.created()); // Create document with alice
+        FakeServer.respondOnce(documentUrl, createdDocumentTurtle); // Check before creating bob (exists)
+        FakeServer.respondOnce(documentUrl, createdDocumentTurtle); // Read before updating with bob
+        FakeServer.respondOnce(documentUrl, FakeResponse.success()); // Update document with bob
+
+        const alice = await User.create({ url: `${documentUrl}#alice`, name: 'Alice' });
+        const bob = await User.create({ url: `${documentUrl}#bob`, name: 'Bob' });
+
+        // Act & Assert
+        expect(await alice.toTurtle()).toEqualTurtle(`
+            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+            @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+            @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+            <${alice.url}>
+                a foaf:Person ;
+                foaf:name "Alice" .
+
+            <${alice.url}-metadata>
+                a crdt:Metadata ;
+                crdt:resource <${alice.url}> ;
+                crdt:createdAt "[[.*]]"^^xsd:dateTime ;
+                crdt:updatedAt "[[.*]]"^^xsd:dateTime .
+        `);
+
+        expect(await bob.toTurtle()).toEqualTurtle(`
+            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+            @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+            @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+            <${bob.url}>
+                a foaf:Person ;
+                foaf:name "Bob" .
+
+            <${bob.url}-metadata>
+                a crdt:Metadata ;
+                crdt:resource <${bob.url}> ;
+                crdt:createdAt "[[.*]]"^^xsd:dateTime ;
+                crdt:updatedAt "[[.*]]"^^xsd:dateTime .
+        `);
+    });
+
+    it('serializes unsaved models with empty rdfDefaultResourceHash', async () => {
+        class Hashless extends defineSchema({
+            rdfContext: 'https://schema.org/',
+            rdfClass: 'Thing',
+            rdfDefaultResourceHash: '',
+            timestamps: false,
+            fields: { name: z.string() },
+        }) {}
+
+        bootModels({ Hashless });
+
+        const model = new Hashless({ name: 'Root' });
+
+        expect(await model.toTurtle()).toEqualTurtle(`
+            @prefix schema: <https://schema.org/> .
+
+            <>
+                a schema:Thing ;
+                schema:name "Root" .
+        `);
+    });
 });

@@ -327,13 +327,18 @@ describe('Relations', () => {
 
         expect(FakeServer.fetchSpy.mock.calls[1]?.[1]?.body).toEqualSparql(`
             INSERT DATA {
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
                 @prefix schema: <https://schema.org/> .
                 @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
                 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
+                <>
+                    foaf:primaryTopic <#it> .
+
                 <#it>
                     a schema:Movie ;
-                    schema:name "Spiderman" .
+                    schema:name "Spiderman" ;
+                    schema:mainEntityOfPage <> .
 
                 <#it-metadata>
                     a crdt:Metadata ;

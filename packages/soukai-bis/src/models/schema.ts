@@ -3,6 +3,7 @@ import { arrayFilter, arrayUnique } from '@noeldemartin/utils';
 import type { Override } from '@noeldemartin/utils';
 import type { NamedNode, Quad } from '@rdfjs/types';
 import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
+import { FOAF_PRIMARY_TOPIC, SCHEMA_MAIN_ENTITY_OF_PAGE } from 'soukai-bis/lib/internals/rdf';
 import { InvalidationStrategies } from 'soukai-bis/models/computed-attributes/ComputedAttribute';
 import type {
     ComputedAttributeCompute,
@@ -115,6 +116,47 @@ function resolveSchemaTombstone(config: SchemaConfig, baseSchema?: Schema): Sche
     return baseSchema?.tombstone ?? 'auto';
 }
 
+function createDefaultDocumentLinks(): SchemaDocumentLinks {
+    return {
+        documentToResource: [new RDFNamedNode(FOAF_PRIMARY_TOPIC)],
+        resourceToDocument: [new RDFNamedNode(SCHEMA_MAIN_ENTITY_OF_PAGE)],
+    };
+}
+
+function expandDocumentLinks(links: string[] | undefined, expand: (iri: string) => RDFNamedNode): NamedNode[] {
+    return arrayUnique((links ?? []).map((iri) => expand(iri).value)).map((iri) => new RDFNamedNode(iri));
+}
+
+function resolveSchemaDocumentLinks(
+    config: SchemaConfig,
+    baseSchema: Schema | undefined,
+    expand: (iri: string) => RDFNamedNode,
+): SchemaDocumentLinks {
+    if (config.rdfDocumentLinks === false) {
+        return { documentToResource: [], resourceToDocument: [] };
+    }
+
+    if (config.rdfDocumentLinks === true) {
+        return createDefaultDocumentLinks();
+    }
+
+    if (config.rdfDocumentLinks) {
+        return {
+            documentToResource: expandDocumentLinks(config.rdfDocumentLinks.documentToResource, expand),
+            resourceToDocument: expandDocumentLinks(config.rdfDocumentLinks.resourceToDocument, expand),
+        };
+    }
+
+    if (baseSchema) {
+        return {
+            documentToResource: [...baseSchema.rdfDocumentLinks.documentToResource],
+            resourceToDocument: [...baseSchema.rdfDocumentLinks.resourceToDocument],
+        };
+    }
+
+    return createDefaultDocumentLinks();
+}
+
 export const TimestampFields = {
     CreatedAt: 'createdAt',
     UpdatedAt: 'updatedAt',
@@ -143,6 +185,18 @@ export type SchemaSlug<TFields extends SchemaFields = SchemaFields> =
           documentSlug: string;
       };
 
+export type SchemaDocumentLinksConfig =
+    | boolean
+    | {
+          documentToResource?: string[];
+          resourceToDocument?: string[];
+      };
+
+export interface SchemaDocumentLinks {
+    documentToResource: NamedNode[];
+    resourceToDocument: NamedNode[];
+}
+
 export type Schema<
     TFields extends SchemaFields = SchemaFields,
     TRelations extends SchemaRelations = SchemaRelations,
@@ -157,6 +211,7 @@ export type Schema<
     rdfContext: { default: string } & Record<string, string>;
     rdfClasses: RDFClassesMatcher;
     rdfDefaultResourceHash: string;
+    rdfDocumentLinks: SchemaDocumentLinks;
     rdfFieldProperties: Record<keyof TFields, NamedNode[]>;
     computed: Record<string, SchemaComputedAttributeDefinition>;
     hooks: SchemaHooks;
@@ -331,6 +386,7 @@ export interface SchemaConfig<
     rdfClass?: string;
     rdfClasses?: string[] | RDFClassesDefinition;
     rdfDefaultResourceHash?: string;
+    rdfDocumentLinks?: SchemaDocumentLinksConfig;
     fields?: TFields;
     relations?: TRelations;
     hooks?: SchemaHooks<
@@ -471,6 +527,7 @@ export function defineSchema<
             hooks: { ...baseSchema?.hooks, ...(config.hooks as SchemaHooks) },
             slug: parseSchemaSlug(fields) ?? baseSchema?.slug,
             rdfDefaultResourceHash: config.rdfDefaultResourceHash ?? baseSchema?.rdfDefaultResourceHash ?? 'it',
+            rdfDocumentLinks: resolveSchemaDocumentLinks(config, baseSchema, expand),
             rdfClasses:
                 ownRDFClasses.length > 0
                     ? new RDFClassesMatcher(

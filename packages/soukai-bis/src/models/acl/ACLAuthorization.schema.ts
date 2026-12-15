@@ -5,6 +5,7 @@ import { array, url } from 'zod';
 export default defineSchema({
     rdfContext: 'http://www.w3.org/ns/auth/acl#',
     rdfClass: 'Authorization',
+    rdfDocumentLinks: false,
     timestamps: false,
     fields: {
         agents: rdfProperty(array(url()), 'agent').default([]),

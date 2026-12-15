@@ -6,6 +6,7 @@ import { array, url } from 'zod';
 export default defineSchema({
     rdfContext: 'http://www.w3.org/ns/solid/acp#',
     rdfClass: 'AccessControlResource',
+    rdfDocumentLinks: false,
     timestamps: false,
     fields: {
         resourceUrls: rdfProperty(array(url()), 'resource').default([]),
