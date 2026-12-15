@@ -20,13 +20,6 @@ export interface LocalDocument {
     status?: LocalDocumentStatus;
 }
 
-export interface LocalDocumentSnapshot {
-    key: string;
-    documentUrl: string;
-    containerUrl: string;
-    data: unknown;
-}
-
 export interface LocalDocumentRevision {
     url: string;
     revision: number;
@@ -76,13 +69,8 @@ export interface SoukaiIndexedDBSchema extends DBSchema {
         value: LocalFileContents;
     };
     snapshots: {
-        key: [string, string];
-        value: LocalDocumentSnapshot;
-        indexes: {
-            documentUrl: string;
-            containerUrl: string;
-            keyContainerUrl: [string, string];
-        };
+        key: [string, string, string];
+        value: unknown;
     };
     documentRevisions: {
         key: string;
@@ -185,12 +173,8 @@ export class SoukaiIndexedDB {
         }
 
         if (oldVersion < 2) {
-            const snapshotsStore = database.createObjectStore('snapshots', { keyPath: ['key', 'documentUrl'] });
-
             database.createObjectStore('documentRevisions', { keyPath: 'url' });
-            snapshotsStore.createIndex('documentUrl', 'documentUrl', { unique: false });
-            snapshotsStore.createIndex('containerUrl', 'containerUrl', { unique: false });
-            snapshotsStore.createIndex('keyContainerUrl', ['key', 'containerUrl'], { unique: false });
+            database.createObjectStore('snapshots');
         }
     }
 

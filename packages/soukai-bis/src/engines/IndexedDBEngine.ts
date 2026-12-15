@@ -27,7 +27,6 @@ import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import type {
     LocalDocument,
     LocalDocumentChanges,
-    LocalDocumentSnapshot,
     SoukaiIndexedDBSchema,
 } from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import { requireSafeContainerUrl } from 'soukai-bis/lib/internals/urls';
@@ -235,9 +234,7 @@ export default class IndexedDBEngine extends LocalEngine {
                 await revisionsStore.delete(key);
             }
 
-            for (const key of await snapshotsStore.index('containerUrl').getAllKeys(containerMetadata.url)) {
-                await snapshotsStore.delete(key);
-            }
+            await snapshotsStore.delete(this.getContainerSnapshotsRange(containerMetadata.url));
 
             const fileKeys = await filesStore.index('containerUrl').getAllKeys(containerMetadata.url);
 
@@ -428,9 +425,9 @@ export default class IndexedDBEngine extends LocalEngine {
         const documentUrlsSet = new Set(documentUrls);
         const snapshots: Record<string, unknown> = {};
 
-        for (const record of records) {
-            if (documentUrlsSet.has(record.documentUrl)) {
-                snapshots[record.documentUrl] = record.data;
+        for (const [documentUrl, data] of records) {
+            if (documentUrlsSet.has(documentUrl)) {
+                snapshots[documentUrl] = data;
             }
         }
 
@@ -466,12 +463,7 @@ export default class IndexedDBEngine extends LocalEngine {
                     return;
                 }
 
-                await snapshotsStore.put({
-                    key,
-                    documentUrl: document.url,
-                    containerUrl: requireSafeContainerUrl(document.url),
-                    data,
-                });
+                await snapshotsStore.put(data, this.getSnapshotKey(document.url, key));
             }),
         );
 
@@ -934,11 +926,20 @@ export default class IndexedDBEngine extends LocalEngine {
         key: string,
         containerUrl: string,
         options: { deep?: boolean; depth?: number },
-    ): Promise<LocalDocumentSnapshot[]> {
+    ): Promise<[documentUrl: string, data: unknown][]> {
         const containerUrls = await this.getContainerUrls({ from: containerUrl, ...options });
         const connection = await SoukaiIndexedDB.connect();
-        const index = connection.transaction('snapshots', 'readonly').store.index('keyContainerUrl');
-        const records = await Promise.all(containerUrls.map((url) => index.getAll([key, url])));
+        const store = connection.transaction('snapshots', 'readonly').store;
+        const records = await Promise.all(
+            containerUrls.map(async (url) => {
+                const range = this.getContainerSnapshotsRange(url);
+                const [keys, values] = await Promise.all([store.getAllKeys(range), store.getAll(range)]);
+
+                return keys.flatMap(([keyContainerUrl, documentName, recordKey], index) =>
+                    recordKey === key ? [[keyContainerUrl + documentName, values[index]] as [string, unknown]] : [],
+                );
+            }),
+        );
 
         return records.flat();
     }
@@ -950,9 +951,23 @@ export default class IndexedDBEngine extends LocalEngine {
 
         await revisionsStore.put({ url, revision: revision + 1 });
 
-        for (const key of await snapshotsStore.index('documentUrl').getAllKeys(url)) {
-            await snapshotsStore.delete(key);
-        }
+        await snapshotsStore.delete(this.getDocumentSnapshotsRange(url));
+    }
+
+    private getSnapshotKey(documentUrl: string, key: string): [string, string, string] {
+        const containerUrl = requireSafeContainerUrl(documentUrl);
+
+        return [containerUrl, documentUrl.slice(containerUrl.length), key];
+    }
+
+    private getContainerSnapshotsRange(containerUrl: string): IDBKeyRange {
+        return IDBKeyRange.bound([containerUrl], [containerUrl, []]);
+    }
+
+    private getDocumentSnapshotsRange(documentUrl: string): IDBKeyRange {
+        const [containerUrl, documentName] = this.getSnapshotKey(documentUrl, '');
+
+        return IDBKeyRange.bound([containerUrl, documentName], [containerUrl, documentName, []]);
     }
 
     private async getEmptyDocumentUrls(): Promise<Set<string>> {

@@ -173,8 +173,12 @@ function serializeModelNode(
         node.documentExists = false;
     }
 
-    if (sourceDocumentUrl) {
-        node.sourceDocumentUrl = documentUrl ? relativeUrl(sourceDocumentUrl, documentUrl) : sourceDocumentUrl;
+    if (documentUrl) {
+        if (sourceDocumentUrl !== documentUrl) {
+            node.sourceDocumentUrl = sourceDocumentUrl && relativeUrl(sourceDocumentUrl, documentUrl);
+        }
+    } else if (sourceDocumentUrl) {
+        node.sourceDocumentUrl = sourceDocumentUrl;
     }
 
     if (invadedModel._legacyTimestamps) {
@@ -208,7 +212,7 @@ function serializeModelNode(
             continue;
         }
 
-        (node.relations ??= {})[name] = serializeRelation(relation, serialized, indexes, options);
+        (node.relations ??= {})[name] = compactRelation(serializeRelation(relation, serialized, indexes, options));
     }
 
     return index;
@@ -250,12 +254,55 @@ function serializeRelation(
     return serializedRelation;
 }
 
+function compactRelation(relation: SerializedRelation): SerializedRelation | CompactSerializedRelation {
+    const { related, documentModelsLoaded, modelInSameDocument, modelsInSameDocument, ...otherDocumentIds } = relation;
+
+    if (
+        !documentModelsLoaded ||
+        related === undefined ||
+        Object.values(otherDocumentIds).some((id) => id !== undefined)
+    ) {
+        return relation;
+    }
+
+    const sameDocument = modelInSameDocument ?? modelsInSameDocument ?? null;
+    const matchesSameDocument = Array.isArray(related)
+        ? Array.isArray(sameDocument) &&
+          related.length === sameDocument.length &&
+          related.every((index, i) => sameDocument[i] === index)
+        : related === sameDocument;
+
+    return matchesSameDocument ? related : relation;
+}
+
+function expandRelation(relation: SerializedRelation | CompactSerializedRelation): SerializedRelation {
+    if (relation === null || typeof relation === 'number') {
+        return { documentModelsLoaded: true, related: relation, modelInSameDocument: relation ?? undefined };
+    }
+
+    if (Array.isArray(relation)) {
+        return { documentModelsLoaded: true, related: relation, modelsInSameDocument: relation };
+    }
+
+    return relation;
+}
+
+function resolveSourceDocumentUrl(sourceDocumentUrl: string | null | undefined, documentUrl?: string): string | null {
+    if (!documentUrl) {
+        return sourceDocumentUrl ?? null;
+    }
+
+    if (sourceDocumentUrl === undefined) {
+        return documentUrl;
+    }
+
+    return sourceDocumentUrl && absoluteUrl(sourceDocumentUrl, documentUrl);
+}
+
 function requireHydratedModel(models: Model[], index: number): Model {
     return required(models[index], `Serialized model with index ${index} is missing`);
 }
 
-// Related models are restored without using the setter because it also updates inverse relations, and those are
-// restored from their own serialized state.
 function restoreRelated(relation: Relation, related: Model | Model[] | null | undefined): void {
     invade(relation, ['_related'])._related = Array.isArray(related)
         ? related.map(canonicalModel)
@@ -310,15 +357,12 @@ function describeSchema(modelClass: ModelConstructor): unknown {
             describeFieldType(definition),
             (schema.rdfFieldProperties[field] ?? []).map((property) => property.value),
         ]),
-        Object.entries(schema.relations).map(([name, relation]) => [
-            name,
-            relation.relationClass.name,
-            relation.relatedModelName,
-            relation.options,
-        ]),
+        Object.entries(schema.relations).map(([name, relation]) => [name, relation.relatedModelName, relation.options]),
         Object.entries(schema.computed).map(([name, computed]) => [name, computed.invalidationStrategy]),
     ];
 }
+
+export type CompactSerializedRelation = number | number[] | null;
 
 export interface SerializedRelation {
     related?: number | number[] | null;
@@ -340,7 +384,7 @@ export interface SerializedModelNode {
     documentExists?: boolean;
     sourceDocumentUrl?: string | null;
     legacyTimestamps?: LegacyTimestamps | null;
-    relations?: Record<string, SerializedRelation>;
+    relations?: Record<string, SerializedRelation | CompactSerializedRelation>;
     computed?: Record<string, unknown>;
     staleRDFProperties?: string[] | null;
     rdfPrefixAliases?: { classes: boolean; properties: string[] } | null;
@@ -387,18 +431,15 @@ export async function hydrateModel(serialized: SerializedModel): Promise<Model> 
         const model = requireHydratedModel(models, index);
 
         for (const [name, serializedRelation] of Object.entries(node.relations ?? {})) {
-            hydrateRelation(model.getRelation(name), serializedRelation, models);
+            hydrateRelation(model.getRelation(name), expandRelation(serializedRelation), models);
         }
     });
 
     serialized.nodes.forEach((node, index) => {
         const model = requireHydratedModel(models, index);
-        const sourceDocumentUrl = node.sourceDocumentUrl ?? null;
 
         model.setDocumentExists(node.documentExists ?? true);
-        model.setSourceDocumentUrl(
-            documentUrl && sourceDocumentUrl !== null ? absoluteUrl(sourceDocumentUrl, documentUrl) : sourceDocumentUrl,
-        );
+        model.setSourceDocumentUrl(resolveSourceDocumentUrl(node.sourceDocumentUrl, documentUrl));
         invaded(model)._legacyTimestamps = node.legacyTimestamps ?? null;
         invaded(model)._staleRDFProperties = node.staleRDFProperties ? new Set(node.staleRDFProperties) : null;
         invaded(model)._malformedAttributes = node.malformedAttributes ? new Set(node.malformedAttributes) : null;

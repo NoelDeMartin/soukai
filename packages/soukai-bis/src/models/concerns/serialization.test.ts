@@ -71,6 +71,34 @@ describe('Models serialization', () => {
         expect(hydratedMovie.isDirty()).toBe(false);
     });
 
+    it('keeps source documents and relation state in document snapshots', async () => {
+        // Arrange
+        const movie = new Movie({ title: 'Spirited Away' });
+
+        movie.relatedAction.attach({ startTime: new Date('2026-01-01T10:00:00Z') });
+
+        await movie.save();
+
+        const freshMovie = await Movie.findOrFail(movie.requireUrl());
+        const otherDocumentUrl = `${freshMovie.requireDocumentUrl()}-other`;
+
+        freshMovie.action?.setSourceDocumentUrl(otherDocumentUrl);
+        freshMovie.metadata?.setSourceDocumentUrl(null);
+
+        // Act
+        const snapshot = freshMovie.serialize({ documentSnapshot: true });
+        const hydratedMovie = await Movie.hydrate(structuredClone(snapshot));
+
+        // Assert
+        expect(snapshot.nodes[0]?.sourceDocumentUrl).toBeUndefined();
+        expect(snapshot.nodes[0]?.relations?.action).toBeTypeOf('number');
+        expect(hydratedMovie.getSourceDocumentUrl()).toEqual(freshMovie.requireDocumentUrl());
+        expect(hydratedMovie.action?.getSourceDocumentUrl()).toEqual(otherDocumentUrl);
+        expect(hydratedMovie.metadata?.getSourceDocumentUrl()).toBeNull();
+        expect(hydratedMovie.getRelation('action').loaded).toBe(true);
+        expect(hydratedMovie.getRelation('action').documentModelsLoaded).toBe(true);
+    });
+
     it('changes snapshot keys when schemas change', () => {
         // Arrange
         const key = getModelSnapshotKey(Movie);
@@ -87,6 +115,29 @@ describe('Models serialization', () => {
         // Assert
         expect(modifiedKey).not.toEqual(key);
         expect(getModelSnapshotKey(Movie)).toEqual(key);
+    });
+
+    it('keeps snapshot keys when relation classes are renamed by minifiers', () => {
+        // Arrange
+        const key = getModelSnapshotKey(Movie);
+        const relationClass = Movie.getRelation('action').relationClass;
+        const name = Object.getOwnPropertyDescriptor(relationClass, 'name');
+
+        // Act
+        Object.defineProperty(relationClass, 'name', { value: 'Mv', configurable: true });
+
+        let minifiedKey: string;
+
+        try {
+            minifiedKey = getModelSnapshotKey(Movie);
+        } finally {
+            name
+                ? Object.defineProperty(relationClass, 'name', name)
+                : delete (relationClass as { name?: string }).name;
+        }
+
+        // Assert
+        expect(minifiedKey).toEqual(key);
     });
 
     it('excludes container-invalidated computed attributes from document snapshots', async () => {
