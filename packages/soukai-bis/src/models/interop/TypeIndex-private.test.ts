@@ -17,7 +17,9 @@ describe('TypeIndex private', () => {
         user = {
             webId: 'https://alice.example/profile/card#me',
             shallow: false,
-            cloakedDocumentUrls: [],
+            unauthorizedDocumentUrls: [],
+            unreadableDocumentUrls: [],
+            missingDocumentUrls: [],
             publicTypeIndexUrls: [],
             privateTypeIndexUrls: [],
             storageUrls: ['https://alice.example/'],
@@ -68,7 +70,7 @@ describe('TypeIndex private', () => {
         const preferencesFileUrl = 'https://alice.example/settings/prefs.ttl';
 
         user.preferencesFileUrl = preferencesFileUrl;
-        user.cloakedDocumentUrls = ['https://alice.example/profile/extended'];
+        user.unauthorizedDocumentUrls = ['https://alice.example/profile/extended'];
 
         FakeServer.respond(preferencesFileUrl, FakeResponse.success());
 

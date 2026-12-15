@@ -36,7 +36,9 @@ export let state: Partial<SyncState> = {};
 export const user: CompleteSolidUserProfile = {
     webId: 'https://alice.example/profile/card#me',
     shallow: false,
-    cloakedDocumentUrls: [],
+    unauthorizedDocumentUrls: [],
+    unreadableDocumentUrls: [],
+    missingDocumentUrls: [],
     publicTypeIndexUrls: [],
     privateTypeIndexUrls: [],
     storageUrls: ['https://alice.example/'],

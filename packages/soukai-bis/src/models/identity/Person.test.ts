@@ -69,7 +69,9 @@ describe('Person', () => {
         const user = User.createFromProfile({
             webId: 'https://alice.example/profile/card#me',
             shallow: false,
-            cloakedDocumentUrls: [],
+            unauthorizedDocumentUrls: [],
+            unreadableDocumentUrls: [],
+            missingDocumentUrls: [],
             storageUrls: ['https://alice.example/'],
             publicTypeIndexUrls: ['https://alice.example/settings/publicTypeIndex'],
             privateTypeIndexUrls: [],

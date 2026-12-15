@@ -16,7 +16,9 @@ describe('TypeIndex public', () => {
         user = {
             webId: 'https://alice.example/profile/card#me',
             shallow: false,
-            cloakedDocumentUrls: [],
+            unauthorizedDocumentUrls: [],
+            unreadableDocumentUrls: [],
+            missingDocumentUrls: [],
             publicTypeIndexUrls: [],
             privateTypeIndexUrls: [],
             storageUrls: ['https://alice.example/'],

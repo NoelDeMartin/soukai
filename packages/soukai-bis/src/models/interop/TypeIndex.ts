@@ -1,6 +1,6 @@
 import {
-    CloakedPreferencesFile,
     SolidDocumentPermissions,
+    UnauthorizedPreferencesFile,
     UnsupportedAuthorizationProtocol,
     findOrCreatePreferencesFile,
     linkFromDocument,
@@ -174,8 +174,8 @@ export default class TypeIndex extends Model {
         this: ModelConstructor<T>,
         user: CompleteSolidUserProfile,
     ): Promise<ModelWithUrl<T>> {
-        if (user.preferencesFileUrl && user.cloakedDocumentUrls.includes(user.preferencesFileUrl)) {
-            throw new CloakedPreferencesFile(
+        if (user.preferencesFileUrl && user.unauthorizedDocumentUrls.includes(user.preferencesFileUrl)) {
+            throw new UnauthorizedPreferencesFile(
                 user.preferencesFileUrl,
                 `Can't create private type index because the preferences file at ${user.preferencesFileUrl} ` +
                     'could not be read (it may already link one)',
