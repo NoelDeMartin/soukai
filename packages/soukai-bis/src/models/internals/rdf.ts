@@ -3,10 +3,10 @@ import type { SolidDocument } from '@noeldemartin/solid-utils';
 import { tap, urlRoute, weakMemo } from '@noeldemartin/utils';
 import type { Quad, Term } from '@rdfjs/types';
 import { RDF_TYPE } from 'soukai-bis/lib/internals/rdf';
+import { castFieldToRDF } from 'soukai-bis/models/concerns/translations';
 import { getFieldRDFProperties, getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import type { SchemaDocumentLinks } from 'soukai-bis/models/schema';
-import { castToRDF } from 'soukai-bis/zod/utils';
 
 const BLANK_NODE_IRI_PREFIX = 'local://blank-node#';
 
@@ -116,14 +116,14 @@ export function serializeToRDF(models: Model[], options: SerializeToRDFOptions =
             statements.push(new RDFQuad(subject, RDF_TYPE, rdfClass));
         }
 
-        for (const [field, value] of Object.entries(model.getAttributes())) {
+        for (const field of Object.keys(model.getAttributes())) {
             const fieldDefinition = fields.def.shape[field];
 
             if (!fieldDefinition) {
                 continue;
             }
 
-            const objects = castToRDF(value, fieldDefinition);
+            const objects = castFieldToRDF(model, field);
 
             for (const predicate of getFieldRDFProperties(model.static(), field)) {
                 for (const object of objects) {

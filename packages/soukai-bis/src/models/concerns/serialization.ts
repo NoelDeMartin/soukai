@@ -1,5 +1,8 @@
-import { invade, isArray, required } from '@noeldemartin/utils';
+import { invade, isArray, objectDeepClone, required } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
+import { parseIDBTerm, serializeIDBTerm } from 'soukai-bis/lib/internals/idb-quads';
+import type { IDBTerm } from 'soukai-bis/lib/internals/idb-quads';
+import { isPropertyValueOperation } from 'soukai-bis/models/crdts/helpers';
 import { canonicalModel, getSchema } from 'soukai-bis/models/internals/model';
 import type Model from 'soukai-bis/models/Model';
 import { requireBootedModel } from 'soukai-bis/models/registry';
@@ -15,7 +18,7 @@ import {
     NEW_MODELS,
 } from 'soukai-bis/models/relations/utils/internals';
 import type { LegacyTimestamps, ModelConstructor } from 'soukai-bis/models/types';
-import { unwrapType } from 'soukai-bis/zod/soukai';
+import { deepMeta, unwrapType } from 'soukai-bis/zod/soukai';
 import { isUrlField } from 'soukai-bis/zod/utils';
 import { ZodArray } from 'zod';
 import type { SomeType } from 'zod/v4/core';
@@ -30,6 +33,10 @@ function invaded(model: Model) {
         '_staleRDFProperties',
         '_rdfPrefixAliases',
         '_malformedAttributes',
+        '_attributeLanguages',
+        '_originalAttributeLanguages',
+        '_attributeTranslations',
+        '_originalAttributeTranslations',
         'restoreComputedAttributes',
     ]);
 }
@@ -200,6 +207,21 @@ function serializeModelNode(
         };
     }
 
+    if (invadedModel._attributeLanguages) {
+        node.attributeLanguages = objectDeepClone(invadedModel._attributeLanguages);
+    }
+
+    if (invadedModel._attributeTranslations) {
+        node.attributeTranslations = objectDeepClone(invadedModel._attributeTranslations);
+    }
+
+    if (
+        isPropertyValueOperation(model) &&
+        model.values.some((value) => value.termType === 'Literal' && Boolean(value.language))
+    ) {
+        node.operationValues = model.values.map(serializeIDBTerm);
+    }
+
     if (Object.keys(computed).length > 0) {
         node.computed = computed;
     }
@@ -356,6 +378,7 @@ function describeSchema(modelClass: ModelConstructor): unknown {
             field,
             describeFieldType(definition),
             (schema.rdfFieldProperties[field] ?? []).map((property) => property.value),
+            ...(deepMeta(definition, 'rdfLanguage') ? [deepMeta(definition, 'rdfLanguage')] : []),
         ]),
         Object.entries(schema.relations).map(([name, relation]) => [name, relation.relatedModelName, relation.options]),
         Object.entries(schema.computed).map(([name, computed]) => [name, computed.invalidationStrategy]),
@@ -389,6 +412,9 @@ export interface SerializedModelNode {
     staleRDFProperties?: string[] | null;
     rdfPrefixAliases?: { classes: boolean; properties: string[] } | null;
     malformedAttributes?: string[] | null;
+    attributeLanguages?: Record<string, string>;
+    attributeTranslations?: Record<string, Record<string, string>>;
+    operationValues?: IDBTerm[];
 }
 
 export interface SerializedModel {
@@ -449,6 +475,22 @@ export async function hydrateModel(serialized: SerializedModel): Promise<Model> 
                   properties: new Set(node.rdfPrefixAliases.properties),
               }
             : null;
+
+        if (node.attributeLanguages) {
+            invaded(model)._attributeLanguages = objectDeepClone(node.attributeLanguages);
+            invaded(model)._originalAttributeLanguages =
+                (node.exists ?? true) ? objectDeepClone(node.attributeLanguages) : null;
+        }
+
+        if (node.attributeTranslations) {
+            invaded(model)._attributeTranslations = objectDeepClone(node.attributeTranslations);
+            invaded(model)._originalAttributeTranslations =
+                (node.exists ?? true) ? objectDeepClone(node.attributeTranslations) : null;
+        }
+
+        if (node.operationValues && isPropertyValueOperation(model)) {
+            model.setValues(node.operationValues.map(parseIDBTerm));
+        }
 
         for (const [name, value] of Object.entries(node.computed ?? {})) {
             model.getComputedAttribute(name).setValue(value);

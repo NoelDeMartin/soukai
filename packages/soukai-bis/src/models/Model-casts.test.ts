@@ -1,9 +1,9 @@
 import { expandIRI } from '@noeldemartin/solid-utils';
 import { fakeDocumentUrl } from '@noeldemartin/testing';
-import type { Quad } from '@rdfjs/types';
 import { CRDT_VALUE, serializeTerm } from 'soukai-bis/lib/internals/rdf';
 import { syncDocumentOperations } from 'soukai-bis/models/concerns/crdts';
 import { isPropertyOperation } from 'soukai-bis/models/crdts/helpers';
+import { serializeQuadObjects } from 'soukai-bis/models/testing/helpers';
 import { ICAL, SCHEMA } from 'soukai-bis/testing/constants';
 import TaskWithCasts from 'soukai-bis/testing/stubs/TaskWithCasts';
 import { STATUS_COMPLETED, STATUS_POTENTIAL } from 'soukai-bis/testing/stubs/TaskWithCasts.schema';
@@ -32,11 +32,13 @@ describe('Model RDF casts', () => {
         // Assert
         const document = await engine.readDocument(task.requireDocumentUrl());
 
-        expect(objects(document.statements(task.url, `${SCHEMA}actionStatus`))).toEqual([`<${STATUS_COMPLETED}>`]);
-        expect(objects(document.statements(task.url, `${ICAL}priority`))).toEqual([
+        expect(serializeQuadObjects(document.statements(task.url, `${SCHEMA}actionStatus`))).toEqual([
+            `<${STATUS_COMPLETED}>`,
+        ]);
+        expect(serializeQuadObjects(document.statements(task.url, `${ICAL}priority`))).toEqual([
             `"5"^^<${expandIRI('xsd:integer')}>`,
         ]);
-        expect(objects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual(['"a,b"']);
+        expect(serializeQuadObjects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual(['"a,b"']);
 
         expect(freshTask.completed).toBe(true);
         expect(freshTask.priority).toBe('medium');
@@ -84,7 +86,7 @@ describe('Model RDF casts', () => {
         // Assert
         const document = await engine.readDocument(task.requireDocumentUrl());
         const freshTask = await TaskWithCasts.findOrFail(task.url);
-        const inceptionValues = objects(document.statements(undefined, CRDT_VALUE));
+        const inceptionValues = serializeQuadObjects(document.statements(undefined, CRDT_VALUE));
         const updateOperations = (updateDocumentSpy.mock.calls[0]?.[1] ?? [])
             .filter((operation) => isPropertyOperation(operation) && operation.resourceUrl === task.url)
             .map((operation) => [
@@ -105,7 +107,7 @@ describe('Model RDF casts', () => {
             ]),
         );
         expect(updateOperations).toHaveLength(4);
-        expect(objects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual(['"a,c"']);
+        expect(serializeQuadObjects(document.statements(task.url, `${SCHEMA}keywords`))).toEqual(['"a,c"']);
         expect(await syncDocumentOperations(task.requireDocumentUrl())).toEqual({ updated: [] });
         expect(freshTask.completed).toBe(true);
         expect(freshTask.priority).toBe('high');
@@ -132,10 +134,10 @@ describe('Model RDF casts', () => {
         // Assert
         const document = await engine.readDocument(event.requireDocumentUrl());
 
-        expect(objects(document.statements(event.url, `${SCHEMA}startDate`))).toEqual([
+        expect(serializeQuadObjects(document.statements(event.url, `${SCHEMA}startDate`))).toEqual([
             `"2025-01-01T00:00:00.000Z"^^<${expandIRI('xsd:dateTime')}>`,
         ]);
-        expect(objects(document.statements(event.url, `${SCHEMA}attendees`))).toEqual([
+        expect(serializeQuadObjects(document.statements(event.url, `${SCHEMA}attendees`))).toEqual([
             `"42"^^<${expandIRI('xsd:integer')}>`,
         ]);
     });
@@ -172,8 +174,4 @@ describe('Model RDF casts', () => {
         expect(document.statements(item.url, `${SCHEMA}label`)).toEqual([]);
         expect(freshItem.label).toBe('');
     });
-
-    function objects(quads: Quad[] | Quad | null): string[] {
-        return [quads ?? []].flat().map((quad) => serializeTerm(quad.object));
-    }
 });

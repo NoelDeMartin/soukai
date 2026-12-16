@@ -102,6 +102,10 @@ export default class Container extends Model {
 
         this._attributes = freshInstance._attributes;
         this._originalAttributes = freshInstance._originalAttributes;
+        this._attributeLanguages = freshInstance._attributeLanguages;
+        this._originalAttributeLanguages = freshInstance._originalAttributeLanguages;
+        this._attributeTranslations = freshInstance._attributeTranslations;
+        this._originalAttributeTranslations = freshInstance._originalAttributeTranslations;
         this._dirtyAttributes = new Set();
         this.getRelation('resources').related = freshInstance.getRelation('resources').related;
 

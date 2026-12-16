@@ -30,7 +30,7 @@ const instanceUrls = await typeIndex.findInstanceUrls(Movie);
 const instances = await typeIndex.findInstances(Movie);
 ```
 
-A registration only matches a model if it includes all of the model's RDF classes (it can include more). Unless they were declared with [`anyOf()`](../core-concepts/models.md#rdf-classes), in which case including any of them is enough. When you register a model, the registration will be created with all of its RDF classes either way.
+A registration only matches a model if it includes all of the model's RDF classes (it can include more). Unless they were declared with [`anyOf()`](../core-concepts/models.md#classes), in which case including any of them is enough. When you register a model, the registration will be created with all of its RDF classes either way.
 
 ### Creating registrations
 
@@ -224,7 +224,7 @@ export default defineSchema({
 });
 ```
 
-With this schema, resources with either of the classes will be read as tasks, and each field will be read from the first of its properties that has a value (you can learn more about how this works in the [RDF classes](../core-concepts/models.md#rdf-classes) and [RDF properties](../core-concepts/models.md#rdf-properties) sections). When a field is updated, its value is written to all of its properties; and if the model has [history](./local-first.md#history-tracking) enabled, each of them gets its own operation.
+With this schema, resources with either of the classes will be read as tasks, and each field will be read from the first of its properties that has a value (you can learn more about how this works in the [RDF classes](../core-concepts/models.md#classes) and [RDF properties](../core-concepts/models.md#properties) sections). When a field is updated, its value is written to all of its properties; and if the model has [history](./local-first.md#history-tracking) enabled, each of them gets its own operation.
 
 Existing resources are not upgraded until they are edited. For example, if a task only has the `ical:Vtodo` class and the `ical:summary` property, saving it won't add the `schema:Action` class or the `schema:name` property; but `schema:name` will be written the next time the name is updated. The same happens if the properties have different values: the value of the first one is used, and the others will be overridden once the field is updated.
 

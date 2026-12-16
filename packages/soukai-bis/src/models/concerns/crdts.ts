@@ -19,6 +19,7 @@ import {
 } from 'soukai-bis/lib/internals/rdf';
 import { getRDFIRIVariants, normalizeRDFIRI } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
 import { areTombstonesDisabled, isChangeTrackingDisabled } from 'soukai-bis/models/change-tracking';
+import { castFieldToRDF } from 'soukai-bis/models/concerns/translations';
 import { getCoreOperationModels } from 'soukai-bis/models/crdts/core-lazy';
 import {
     createPropertyResetOperation,
@@ -68,7 +69,7 @@ function createInceptionOperations(
             continue;
         }
 
-        const values = castToRDF(value, fieldDefinition);
+        const values = castFieldToRDF(model, field, { original: true });
 
         if (values.length === 0) {
             continue;
@@ -236,7 +237,6 @@ export function getDirtyDocumentsUpdates({
         const exists = model.exists();
         const restored = restoredModels.includes(model);
         const schema = getSchema(model.static());
-        const attributes = model.getAttributes();
         const modelOperations = (operations[model.url] ??= []);
         const updatedAttributes = restored
             ? arrayUnique([...model.getDirtyAttributes(), ...Object.keys(schema.fields.def.shape)])
@@ -255,7 +255,6 @@ export function getDirtyDocumentsUpdates({
             );
 
         for (const attribute of updatedAttributes) {
-            const value = attributes[attribute];
             const fieldDefinition = schema.fields.def.shape[attribute];
 
             if (!fieldDefinition) {
@@ -276,10 +275,7 @@ export function getDirtyDocumentsUpdates({
             }
 
             const isNamedNode = isUrlField(fieldDefinition);
-            const values =
-                value === undefined || value === null || (Array.isArray(value) && value.length === 0)
-                    ? []
-                    : castToRDF(value, fieldDefinition);
+            const values = castFieldToRDF(model, attribute);
 
             for (const property of getFieldRDFProperties(model.static(), attribute)) {
                 if (values.length === 0) {

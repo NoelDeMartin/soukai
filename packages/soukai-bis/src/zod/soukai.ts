@@ -27,11 +27,20 @@ function resolveDeepMeta<T extends keyof SoukaiZodMeta>(type: ZodType, key: T): 
     return innerType ? deepMeta(innerType as ZodType, key) : undefined;
 }
 
+export const NONE_LANGUAGE = '@none';
+
 export interface SoukaiZodMeta {
     rdfSlug?: boolean;
     rdfContainerSlug?: ContainerSlugOptions;
     rdfProperties?: string[];
     rdfCast?: RDFCastOptions;
+    rdfLanguage?: string;
+}
+
+export function normalizeLanguageTag(language: string | null | undefined): string | undefined {
+    const normalized = language?.trim().toLowerCase();
+
+    return normalized || undefined;
 }
 
 // oxlint-disable-next-line typescript/no-explicit-any
@@ -104,6 +113,18 @@ export function rdfProperties<T extends ZodType>(type: T, values?: string[]): T 
     }
 
     return type.meta({ rdfProperties: values });
+}
+
+export function rdfLanguage<T extends ZodType>(type: T): string | undefined;
+export function rdfLanguage<T extends ZodType>(type: T, value: string): T;
+export function rdfLanguage<T extends ZodType>(type: T, value?: string): T | string | undefined {
+    if (value === undefined) {
+        return deepMeta(type, 'rdfLanguage');
+    }
+
+    const normalized = normalizeLanguageTag(value);
+
+    return type.meta({ rdfLanguage: normalized === NONE_LANGUAGE ? undefined : normalized });
 }
 
 export function useAsSlug<T extends ZodType>(type: T): T {

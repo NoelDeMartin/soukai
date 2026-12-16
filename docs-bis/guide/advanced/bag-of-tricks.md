@@ -115,7 +115,7 @@ const saved = await User.fromJsonLD(externalJson).create();
 const savedMany = await User.fromTurtle(turtle).createMany();
 ```
 
-Single-model methods return `null` if the resource doesn't match the [RDF classes](../core-concepts/models.md#rdf-classes) of the model, and relations stored in the same document will be [autoloaded](../core-concepts/relations.md#autoloading) as usual. With `newInstance()` / `newInstances()` (and `create()` / `createMany()`), blank nodes and missing `@id`s are supported and same-document relations are reset so saving mints fresh urls for the whole graph.
+Single-model methods return `null` if the resource doesn't match the [RDF classes](../core-concepts/models.md#classes) of the model, and relations stored in the same document will be [autoloaded](../core-concepts/relations.md#autoloading) as usual. With `newInstance()` / `newInstances()` (and `create()` / `createMany()`), blank nodes and missing `@id`s are supported and same-document relations are reset so saving mints fresh urls for the whole graph.
 
 Soft deleted models will be ignored unless you pass the `includeSoftDeleted` option, same as [when reading models](./local-first.md#soft-deletes).
 

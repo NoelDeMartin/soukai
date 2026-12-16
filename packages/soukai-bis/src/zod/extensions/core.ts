@@ -1,6 +1,7 @@
 import type { SoukaiZodMeta, ContainerSlugOptions, RDFCastOptions } from 'soukai-bis/zod/soukai';
 import {
     rdfCast as _rdfCast,
+    rdfLanguage as _rdfLanguage,
     rdfProperties as _rdfProperties,
     deepMeta as _deepMeta,
     rdfProperty as _rdfProperty,
@@ -24,6 +25,12 @@ export function rdfProperties<T extends ZodType>(this: T): string[] | undefined;
 export function rdfProperties<T extends ZodType>(this: T, values: string[]): T;
 export function rdfProperties<T extends ZodType>(this: T, values?: string[]): T | string[] | undefined {
     return _rdfProperties(this, values as string[]);
+}
+
+export function rdfLanguage<T extends ZodType>(this: T): string | undefined;
+export function rdfLanguage<T extends ZodType>(this: T, value: string): T;
+export function rdfLanguage<T extends ZodType>(this: T, value?: string): T | string | undefined {
+    return value === undefined ? _rdfLanguage(this) : _rdfLanguage(this, value);
 }
 
 export function useAsSlug<T extends ZodType>(this: T): T {

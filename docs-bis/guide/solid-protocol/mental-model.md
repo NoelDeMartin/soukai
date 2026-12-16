@@ -45,7 +45,7 @@ movie.getDocumentUrl(); // https://alice.example.org/movies/spirited-away
 movie.getContainerUrl(); // https://alice.example.org/movies/
 ```
 
-Even the simplest models will result in documents with multiple resources. For example, this is the document that will be created for a movie, including its [automatic timestamps](../core-concepts/models.md#timestamps-in-rdf):
+Even the simplest models will result in documents with multiple resources. For example, this is the document that will be created for a movie, including its [automatic timestamps](../core-concepts/models.md#timestamps):
 
 ```turtle
 @prefix schema: <https://schema.org/>.

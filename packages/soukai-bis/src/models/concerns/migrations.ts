@@ -1,5 +1,5 @@
 import { RDFNamedNode, RDFQuad } from '@noeldemartin/solid-utils';
-import { objectOnly, objectWithout, required, tap } from '@noeldemartin/utils';
+import { invade, objectOnly, objectWithout, required, tap } from '@noeldemartin/utils';
 import type { NamedNode, Quad, Quad_Object } from '@rdfjs/types';
 import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourceOperation';
 import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation';
@@ -404,17 +404,34 @@ async function createMigratedInstance(
     MigratedModel: ModelConstructor,
     quads: Quad[],
 ): Promise<ModelWithUrl> {
+    const sourceFieldNames = Object.keys(getSchema(model.static()).fields.shape);
     const targetSchema = getSchema(MigratedModel);
+    const targetFieldNames = Object.keys(targetSchema.fields.shape);
     const url = getMigratedUrl(model.requireDocumentUrl(), targetSchema);
     const sourceQuads = renameSubject(quads, model.url, url);
-    const documentAttributes = readRDFAttributes(MigratedModel, url, sourceQuads).attributes;
+    const documentData = readRDFAttributes(MigratedModel, url, sourceQuads);
+    const invadedModel = invade(model, ['_attributeLanguages', '_attributeTranslations']);
+    const languages: Record<string, string> = {
+        ...objectWithout(documentData.languages ?? {}, sourceFieldNames),
+        ...objectOnly(invadedModel._attributeLanguages ?? {}, targetFieldNames),
+    };
+    const translations: Record<string, Record<string, string>> = {
+        ...objectWithout(documentData.translations ?? {}, sourceFieldNames),
+        ...objectOnly(invadedModel._attributeTranslations ?? {}, targetFieldNames),
+    };
     const instance = new MigratedModel(
         {
-            ...objectWithout(documentAttributes, Object.keys(getSchema(model.static()).fields.shape)),
-            ...objectOnly(model.getAttributes(), Object.keys(targetSchema.fields.shape)),
+            ...objectWithout(documentData.attributes, sourceFieldNames),
+            ...objectOnly(model.getAttributes(), targetFieldNames),
             url,
         },
-        { exists: true, initializeMetadata: false, source: sourceQuads },
+        {
+            exists: true,
+            initializeMetadata: false,
+            source: sourceQuads,
+            languages: Object.keys(languages).length > 0 ? languages : null,
+            translations: Object.keys(translations).length > 0 ? translations : null,
+        },
     ) as ModelWithUrl;
 
     await targetSchema.hooks.beforeSave?.call(instance);

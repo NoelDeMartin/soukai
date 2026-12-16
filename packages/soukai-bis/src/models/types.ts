@@ -16,6 +16,14 @@ import type { TimestampField } from './schema';
 
 export type ContainerConstructor<T extends Container = Container> = Constructor<T> & Omit<typeof Container, 'new'>;
 export type GetModelAttributes<T extends Model> = T extends Model<infer TAttributes> ? TAttributes : never;
+export type StringFieldName<Attributes extends Record<string, unknown>> = string extends keyof Attributes
+    ? string
+    : Exclude<
+          {
+              [K in keyof Attributes & string]: Exclude<Attributes[K], null | undefined> extends string ? K : never;
+          }[keyof Attributes & string],
+          'url'
+      >;
 export type GetModelTimestamps<T extends Model> =
     T extends Model<Record<string, unknown>, Record<string, unknown>, infer TTimestamps> ? TTimestamps : never;
 export type GetModelInput<T extends ModelConstructor> = Pretty<NonNullable<ConstructorParameters<T>[0]>>;

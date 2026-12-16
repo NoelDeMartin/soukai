@@ -5,6 +5,7 @@ import type { Quad } from '@rdfjs/types';
 import InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
 import { setEngine } from 'soukai-bis/engines/state';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
+import { serializeTerm } from 'soukai-bis/lib/internals/rdf';
 import MigratingTask from 'soukai-bis/models/concerns/testing/stubs/MigratingTask';
 import MigratingTaskICalSchema from 'soukai-bis/models/concerns/testing/stubs/MigratingTask.ical.schema';
 import type PropertyOperation from 'soukai-bis/models/crdts/PropertyOperation';
@@ -524,6 +525,73 @@ describe('Schema migrations', () => {
             [`${ICAL}priority`]: ['1'],
             [`${SCHEMA}keywords`]: ['rdf,solid'],
         });
+    });
+
+    it('preserves translations and untagged literals during migration', async () => {
+        // Arrange
+        const SourceMovie = defineSchema({
+            rdfContext: SCHEMA,
+            rdfClass: 'Movie',
+            timestamps: false,
+            fields: {
+                name: z.string(),
+                description: z.string().optional(),
+            },
+        });
+        const TargetMovie = defineSchema({
+            rdfContext: SCHEMA,
+            rdfClass: 'Movie',
+            rdfDefaultResourceHash: 'movie',
+            timestamps: false,
+            fields: {
+                name: z.string().rdfProperty('alternateName'),
+                description: z.string().rdfLanguage('en').optional(),
+            },
+        });
+
+        bootModels({ SourceMovie });
+
+        const movie = new SourceMovie({ name: 'Spirited Away', description: 'An untagged description' });
+
+        movie.setAttributeTranslation('name', 'es', 'El viaje de Chihiro');
+        movie.setAttributeTranslation('name', 'ja', '千と千尋の神隠し');
+        await movie.save();
+
+        const documentUrl = movie.requireDocumentUrl();
+        const freshMovie = await SourceMovie.findOrFail(movie.requireUrl());
+
+        // Act
+        const migrated = await freshMovie.migrateSchema(TargetMovie);
+
+        // Assert
+        const quads = await documentQuads(documentUrl);
+        const migratedNameTerms = quads
+            .filter(
+                (quad) =>
+                    quad.subject.value === `${documentUrl}#movie` && quad.predicate.value === `${SCHEMA}alternateName`,
+            )
+            .map((quad) => serializeTerm(quad.object))
+            .sort();
+        const migratedDescriptionTerms = quads
+            .filter(
+                (quad) =>
+                    quad.subject.value === `${documentUrl}#movie` && quad.predicate.value === `${SCHEMA}description`,
+            )
+            .map((quad) => serializeTerm(quad.object));
+
+        expect(migrated.name).toBe('Spirited Away');
+        expect(migrated.getAttributeTranslations('name')).toEqual({
+            '@none': 'Spirited Away',
+            es: 'El viaje de Chihiro',
+            ja: '千と千尋の神隠し',
+        });
+        expect(migrated.getAttributeTranslations('description')).toEqual({
+            '@none': 'An untagged description',
+        });
+        expect(migratedNameTerms).toEqual(
+            ['"Spirited Away"', '"El viaje de Chihiro"@es', '"千と千尋の神隠し"@ja'].sort(),
+        );
+        expect(migratedDescriptionTerms).toEqual(['"An untagged description"']);
     });
 
     function subjectStatements(quads: Quad[], subject: string): Record<string, string[]> {

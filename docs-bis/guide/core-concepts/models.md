@@ -90,7 +90,7 @@ const user = await User.create({ name: 'John' });
 console.log(user.createdAt, user.updatedAt);
 ```
 
-You can learn more about this in the [RDF definitions](#timestamps-in-rdf) section.
+You can learn more about this in the [RDF definitions](#timestamps) section.
 
 Timestamps are enabled by default, but you can disable them altogether using the `timestamps` option in the schema:
 
@@ -291,7 +291,7 @@ You can learn more about how to work with containers in the [Relations](./relati
 
 Because all models end up as RDF resources, there are a couple of things you should configure to map them properly: the vocabularies they use, the classes of the resources, and the properties of each field.
 
-### RDF contexts
+### Contexts
 
 RDF classes and properties are identified by urls, but declaring full urls all the time can become cumbersome.
 
@@ -335,7 +335,7 @@ Some common prefixes are available out of the box, and you don't need to declare
 | `vcard`  | `http://www.w3.org/2006/vcard/ns#`            |
 | `xsd`    | `http://www.w3.org/2001/XMLSchema#`           |
 
-### RDF classes
+### Classes
 
 You can indicate the resource type using the `rdfClass` option:
 
@@ -388,7 +388,7 @@ export default defineSchema({
 
 Either way, new resources will be created with all of the classes.
 
-### RDF properties
+### Properties
 
 Property names can be defined calling `rdfProperty()` on field definitions (before you do, make sure to [configure Zod extensions](#zod-extensions)):
 
@@ -450,7 +450,7 @@ Declaring properties disables the default behavior of using the field name to in
 
 Values are converted to RDF depending on the field type, for example dates are stored as `xsd:dateTime` literals and urls as named nodes. If you need to store them differently, you can write [custom casts](../advanced/interoperability.md#custom-casts).
 
-### Timestamps in RDF
+### Timestamps
 
 In order to keep track of when resources have been created or modified, timestamps are declared in a separate `Metadata` model. This is an example of the RDF that will be generated with the Person class we've been working on:
 
@@ -469,6 +469,71 @@ In order to keep track of when resources have been created or modified, timestam
     crdt:createdAt "2021-01-30T11:47:24Z"^^xsd:dateTime ;
     crdt:updatedAt "2021-01-30T11:47:24Z"^^xsd:dateTime .
 ```
+
+### Translations
+
+String fields support RDF language-tagged literals. You can keep using them as regular strings, and reach for the translation helpers whenever you need to read or write specific languages:
+
+```ts
+const movie = new Movie({ name: 'Spirited Away' });
+
+movie.setAttributeTranslation('name', 'es', 'El viaje de Chihiro');
+movie.setAttributeTranslation('name', 'ja', '千と千尋の神隠し');
+
+await movie.save();
+
+movie.name; // 'Spirited Away'
+movie.getAttributeTranslation('name', 'es'); // 'El viaje de Chihiro'
+movie.getAttributeTranslations('name');
+// {
+//     '@none': 'Spirited Away',
+//     es: 'El viaje de Chihiro',
+//     ja: '千と千尋の神隠し',
+// }
+
+movie.unsetAttributeTranslation('name', 'ja');
+```
+
+This writes one literal per language in RDF:
+
+```turtle
+<#it>
+    a schema:Movie ;
+    schema:name
+        "Spirited Away",
+        "El viaje de Chihiro"@es,
+        "千と千尋の神隠し"@ja .
+```
+
+Note that literals without a language tag are represented under the special `'@none'` key.
+
+If you want new values for a field to use a specific language tag by default, declare it in the schema with `rdfLanguage()` (this requires [configuring Zod extensions](#zod-extensions)):
+
+```ts
+import { defineSchema } from 'soukai-bis';
+import { string } from 'zod';
+
+export default defineSchema({
+    rdfContext: 'https://schema.org/',
+    rdfClass: 'Movie',
+    fields: {
+        name: string().rdfLanguage('en'),
+    },
+});
+```
+
+With this declaration, `Movie.create({ name: 'Spirited Away' })` will store `"Spirited Away"@en` instead of an untagged literal.
+
+Reading or writing the attribute directly (for example `movie.name = 'Sen to Chihiro'`) updates the field's default translation while leaving all other translations intact. Unsetting the attribute clears all translations.
+
+When loading an RDF resource that has multiple translations for the same string field (or when adding/removing translations in memory), the default attribute value is chosen in this order:
+
+1. The field's `rdfLanguage()`, if present.
+2. An untagged literal (`'@none'`), if present.
+3. English (`'en'` or `'en-*'`), if present.
+4. The first available translation.
+
+Language tags are normalized to lowercase when stored (so `@en-US` written by another app is saved back as `@en-us`, which RDF treats as equivalent).
 
 ### Other features
 
@@ -585,7 +650,7 @@ export default class Task extends Model {
 
 ## Zod extensions
 
-Some of the features you've seen in this page, such as `.useAsSlug()`, `.rdfProperty()`, and `.rdfCast()`, are implemented as Zod extensions.
+Some of the features you've seen in this page, such as `.useAsSlug()`, `.rdfProperty()`, `.rdfLanguage()`, and `.rdfCast()`, are implemented as Zod extensions.
 
 In order to use them, make sure to import `soukai-bis/patch-zod` once in your application before declaring any models (for example, in your entry point):
 

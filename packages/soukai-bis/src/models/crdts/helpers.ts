@@ -97,6 +97,10 @@ export function isPropertyOperation(operation: unknown): operation is PropertyOp
     return isPropertyResetOperation(operation) || isArrayPropertyOperation(operation);
 }
 
+export function isPropertyValueOperation(operation: unknown): operation is PropertyValueOperation {
+    return isBootedModelInstance(operation, 'SetPropertyOperation') || isArrayPropertyOperation(operation);
+}
+
 export function isPropertyResetOperation(
     operation: unknown,
 ): operation is SetPropertyOperation | UnsetPropertyOperation {

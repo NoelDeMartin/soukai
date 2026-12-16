@@ -15,6 +15,7 @@ import MultiClassTask from 'soukai-bis/models/interop/testing/stubs/MultiClassTa
 import Gallery from 'soukai-bis/models/ldp/testing/stubs/Gallery';
 import Blogger from 'soukai-bis/models/relations/testing/stubs/Blogger';
 import TodoWithHooks from 'soukai-bis/models/testing/stubs/TodoWithHooks';
+import TranslatableMovie from 'soukai-bis/models/testing/stubs/TranslatableMovie';
 import Sync from 'soukai-bis/sync/Sync';
 import Animal from 'soukai-bis/testing/stubs/Animal';
 import Episode from 'soukai-bis/testing/stubs/Episode';
@@ -117,6 +118,7 @@ beforeEach(async () => {
             Todo,
             TodoWithHooks,
             Track,
+            TranslatableMovie,
             User,
             UserWithHistory,
             WatchAction,

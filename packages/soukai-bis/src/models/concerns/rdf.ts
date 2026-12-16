@@ -18,7 +18,21 @@ import {
 } from 'soukai-bis/models/relations/utils/internals';
 import type { ModelConstructor, ModelWithUrl, ModelsCache } from 'soukai-bis/models/types';
 import { buildModelsCache } from 'soukai-bis/models/utils';
-import { castToJavaScript, hasMalformedRDFObjects } from 'soukai-bis/zod/utils';
+import { deepMeta } from 'soukai-bis/zod/soukai';
+import {
+    castStringObjectsToJavaScript,
+    castToJavaScript,
+    hasMalformedRDFObjects,
+    isStringField,
+} from 'soukai-bis/zod/utils';
+
+interface RDFPropertyValue {
+    property: string;
+    objects?: [Quad_Object, ...Quad_Object[]];
+    value: unknown;
+    language?: string;
+    translations?: Record<string, string>;
+}
 
 function buildSubjectStore(subject: string, quads: Quad[]): SolidStore {
     const subjectQuadsIndex = weakMemo('subject-quads-index', quads, () => {
@@ -181,10 +195,14 @@ export function readRDFAttributes(
     quads: Quad[],
 ): {
     attributes: Record<string, unknown>;
+    languages: Record<string, string> | null;
+    translations: Record<string, Record<string, string>> | null;
     staleRDFProperties: string[];
     aliasedRDFProperties: string[];
     malformedAttributes: string[];
 } {
+    let languages: Record<string, string> | null = null;
+    let translations: Record<string, Record<string, string>> | null = null;
     const { fields } = getSchema(modelClass);
     const subject = new RDFNamedNode(url);
     const attributes: Record<string, unknown> = {};
@@ -194,7 +212,8 @@ export function readRDFAttributes(
     const store = buildSubjectStore(url, quads);
 
     for (const [field, type] of Object.entries(fields.shape)) {
-        const values = getFieldRDFProperties(modelClass, field).map((property) => {
+        const isPlainStringField = isStringField(type) && !deepMeta(type, 'rdfCast')?.deserialize;
+        const values = getFieldRDFProperties(modelClass, field).map((property): RDFPropertyValue => {
             const variants = getRDFNamedNodeVariants(property);
             let objects: [Quad_Object, ...Quad_Object[]] | undefined;
             let aliasMatched = false;
@@ -217,11 +236,15 @@ export function readRDFAttributes(
                 aliasedRDFProperties.push(property.value);
             }
 
-            return {
-                property: property.value,
-                objects,
-                value: objects ? castToJavaScript(objects, type) : undefined,
-            };
+            if (!objects) {
+                return { property: property.value, value: undefined };
+            }
+
+            if (isPlainStringField) {
+                return { property: property.value, objects, ...castStringObjectsToJavaScript(objects, type) };
+            }
+
+            return { property: property.value, objects, value: castToJavaScript(objects, type) };
         });
         const matchedProperty = values.find((propertyValue) => propertyValue.value !== undefined);
 
@@ -231,12 +254,24 @@ export function readRDFAttributes(
 
         attributes[field] = matchedProperty.value;
 
+        if (matchedProperty.language) {
+            (languages ??= {})[field] = matchedProperty.language;
+        }
+
+        if (matchedProperty.translations) {
+            (translations ??= {})[field] = matchedProperty.translations;
+        }
+
         if (matchedProperty.objects && hasMalformedRDFObjects(matchedProperty.objects, type)) {
             malformedAttributes.push(field);
         }
 
         for (const propertyValue of values) {
-            if (rdfValuesEqual(propertyValue.value, matchedProperty.value)) {
+            if (
+                rdfValuesEqual(propertyValue.value, matchedProperty.value) &&
+                propertyValue.language === matchedProperty.language &&
+                deepEquals(propertyValue.translations ?? null, matchedProperty.translations ?? null)
+            ) {
                 continue;
             }
 
@@ -244,7 +279,7 @@ export function readRDFAttributes(
         }
     }
 
-    return { attributes, staleRDFProperties, aliasedRDFProperties, malformedAttributes };
+    return { attributes, languages, translations, staleRDFProperties, aliasedRDFProperties, malformedAttributes };
 }
 
 export function hasMalformedRDFAttributes(modelClass: ModelConstructor, url: string, quads: Quad[]): boolean {
@@ -284,14 +319,11 @@ export function createFromRDF<T extends Model>(
     quads: Quad[],
     options: { typeMap?: RDFTypeMap } = {},
 ): ModelWithUrl<T> {
-    const { attributes, staleRDFProperties, aliasedRDFProperties, malformedAttributes } = readRDFAttributes(
-        modelClass,
-        url,
-        quads,
-    );
+    const { attributes, languages, translations, staleRDFProperties, aliasedRDFProperties, malformedAttributes } =
+        readRDFAttributes(modelClass, url, quads);
     const instance = modelClass.newInstance(
         { url, ...attributes },
-        { exists: true, initializeMetadata: false, source: quads },
+        { exists: true, initializeMetadata: false, source: quads, languages, translations },
     ) as ModelWithUrl<T>;
     const aliasedRDFClasses =
         options.typeMap &&
@@ -413,6 +445,8 @@ export function resetModelGraph(rootModel: Model): void {
         const invadedModel = invade(model, [
             '_attributes',
             '_originalAttributes',
+            '_originalAttributeLanguages',
+            '_originalAttributeTranslations',
             '_dirtyAttributes',
             '_exists',
             '_documentExists',
@@ -443,6 +477,8 @@ export function resetModelGraph(rootModel: Model): void {
         invadedModel._documentExists = false;
         invadedModel._sourceDocumentUrl = null;
         invadedModel._originalAttributes = {};
+        invadedModel._originalAttributeLanguages = null;
+        invadedModel._originalAttributeTranslations = null;
         invadedModel._dirtyAttributes = new Set(Object.keys(attributes));
         invadedModel._staleRDFProperties = null;
         invadedModel._rdfPrefixAliases = null;

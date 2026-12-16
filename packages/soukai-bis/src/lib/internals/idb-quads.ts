@@ -6,8 +6,21 @@ import SoukaiError from 'soukai-bis/errors/SoukaiError';
 const nodesCache = new Map<string, RDFNamedNode>();
 
 function serializeObject(quad: Quad): IDBTerm {
-    const object = quad.object;
+    if (quad.object.termType !== 'NamedNode' && quad.object.termType !== 'Literal') {
+        throw new SoukaiError(
+            `Unsupported object term type in quad IDB serialization: ${quad.object.termType} ` +
+                `(at statement: <${quad.subject.value}> <${quad.predicate.value}>)`,
+        );
+    }
 
+    return serializeIDBTerm(quad.object);
+}
+
+function nodeMemo(iri: string): RDFNamedNode {
+    return nodesCache.get(iri) ?? tap(new RDFNamedNode(iri), (node) => nodesCache.set(iri, node));
+}
+
+export function serializeIDBTerm(object: Quad_Object): IDBTerm {
     if (object.termType === 'NamedNode') {
         return object.value;
     }
@@ -26,17 +39,10 @@ function serializeObject(quad: Quad): IDBTerm {
         return literal;
     }
 
-    throw new SoukaiError(
-        `Unsupported object term type in quad IDB serialization: ${object.termType} ` +
-            `(at statement: <${quad.subject.value}> <${quad.predicate.value}>)`,
-    );
+    throw new SoukaiError(`Unsupported term type in IDB serialization: ${object.termType}`);
 }
 
-function nodeMemo(iri: string): RDFNamedNode {
-    return nodesCache.get(iri) ?? tap(new RDFNamedNode(iri), (node) => nodesCache.set(iri, node));
-}
-
-function parseObject(object: IDBTerm): Quad_Object {
+export function parseIDBTerm(object: IDBTerm): Quad_Object {
     if (typeof object === 'string') {
         return new RDFNamedNode(object);
     }
@@ -81,7 +87,7 @@ export function parseIDBQuads(serialized: IDBGraph): Quad[] {
 
         for (const statement of statements) {
             const predicateNode = nodeMemo(statement.p);
-            const objectNode = parseObject(statement.o);
+            const objectNode = parseIDBTerm(statement.o);
 
             quads.push(new RDFQuad(subjectNode, predicateNode, objectNode));
         }

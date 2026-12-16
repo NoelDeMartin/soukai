@@ -72,6 +72,17 @@ import { initializeEmptyDocumentRelations, isUsingSameDocument, loadDocumentRela
 import { updateModelSchema } from './concerns/schemas';
 import { hydrateModel, serializeModel } from './concerns/serialization';
 import type { SerializeModelOptions, SerializedModel } from './concerns/serialization';
+import {
+    applySchemaDefaultLanguage,
+    clearFieldLanguage,
+    clearFieldTranslations,
+    getAttributeTranslation,
+    getAttributeTranslations,
+    getOriginalAttributeTranslations,
+    initializeModelLanguages,
+    setAttributeTranslation,
+    unsetAttributeTranslation,
+} from './concerns/translations';
 import type Metadata from './crdts/Metadata';
 import type Operation from './crdts/Operation';
 import type Tombstone from './crdts/Tombstone';
@@ -119,6 +130,7 @@ import type {
     ModelWithTimestamps,
     ModelWithTombstones,
     ModelWithUrl,
+    StringFieldName,
 } from './types';
 
 export interface MintUrlOptions {
@@ -152,6 +164,8 @@ export interface ModelConstructorOptions {
     exists?: Nullable<boolean>;
     initializeMetadata?: Nullable<boolean>;
     source?: Nullable<Quad[]>;
+    languages?: Nullable<Record<string, string>>;
+    translations?: Nullable<Record<string, Record<string, string>>>;
 }
 
 export type FindOptions = FindFromRDFOptions;
@@ -175,6 +189,7 @@ export default class Model<
     TimestampFieldName extends TimestampField = TimestampField,
     FieldName extends string = string & keyof Attributes,
     RelationName extends string = string & keyof Relations,
+    StringField extends string = StringFieldName<Attributes>,
 > extends MagicObject {
     declare public static sync?: SyncModelDeclaration;
 
@@ -503,6 +518,10 @@ export default class Model<
     declare protected _deletedWith: Model[];
     declare protected _attributes: Attributes;
     declare protected _originalAttributes: Attributes;
+    declare protected _attributeLanguages: Record<string, string> | null;
+    declare protected _originalAttributeLanguages: Record<string, string> | null;
+    declare protected _attributeTranslations: Record<string, Record<string, string>> | null;
+    declare protected _originalAttributeTranslations: Record<string, Record<string, string>> | null;
     declare protected _dirtyAttributes: Set<FieldName>;
     declare protected _malformedAttributes: Set<FieldName> | null;
     declare protected _pendingMalformedAttributeFixes: Set<FieldName> | null;
@@ -519,6 +538,10 @@ export default class Model<
         if ((this.static() as unknown as typeof Model).isConjuring()) {
             this._attributes = {} as unknown as Attributes;
             this._originalAttributes = {} as unknown as Attributes;
+            this._attributeLanguages = null;
+            this._originalAttributeLanguages = null;
+            this._attributeTranslations = null;
+            this._originalAttributeTranslations = null;
             this._dirtyAttributes = new Set();
             this._malformedAttributes = null;
             this._pendingMalformedAttributeFixes = null;
@@ -544,6 +567,10 @@ export default class Model<
         this._pendingMalformedAttributeFixes = null;
         this._staleRDFProperties = null;
         this._rdfPrefixAliases = null;
+        this._attributeLanguages = null;
+        this._originalAttributeLanguages = null;
+        this._attributeTranslations = null;
+        this._originalAttributeTranslations = null;
 
         if (Model.isHydrating()) {
             this._attributes = objectDeepClone(attributes) as Attributes;
@@ -554,7 +581,12 @@ export default class Model<
         }
 
         this._attributes = this.parseAttributes(attributes, options);
+        initializeModelLanguages(this, options);
         this._originalAttributes = (exists ? objectDeepClone(this._attributes) : {}) as Attributes;
+        this._originalAttributeLanguages =
+            exists && this._attributeLanguages ? objectDeepClone(this._attributeLanguages) : null;
+        this._originalAttributeTranslations =
+            exists && this._attributeTranslations ? objectDeepClone(this._attributeTranslations) : null;
         this._dirtyAttributes = exists ? new Set() : new Set(Object.keys(this._attributes) as FieldName[]);
 
         if ((options.initializeMetadata ?? true) && !isChangeTrackingDisabled()) {
@@ -597,10 +629,13 @@ export default class Model<
 
                 if (parsedValue === undefined) {
                     delete this._attributes[field];
-                    this._dirtyAttributes.add(field as FieldName);
+                    clearFieldLanguage(this, field);
+                    clearFieldTranslations(this, field);
                     modifiedFields.push(field);
                     continue;
                 }
+
+                applySchemaDefaultLanguage(this, field);
 
                 newAttributes[field] = parsedValue;
                 modifiedFields.push(field);
@@ -614,23 +649,35 @@ export default class Model<
         }
 
         Object.assign(this._attributes, newAttributes);
-        Object.keys(newAttributes).forEach((field) => this._dirtyAttributes.add(field as FieldName));
-        modifiedFields.forEach((field) => {
-            this.removeStaleRDFProperties(this.getFieldRDFPropertyValues(field));
 
-            if (this._malformedAttributes?.delete(field as FieldName)) {
-                (this._pendingMalformedAttributeFixes ??= new Set()).add(field as FieldName);
-            }
-        });
-
-        if (this._malformedAttributes?.size === 0) {
-            this._malformedAttributes = null;
+        for (const field of modifiedFields) {
+            this.markFieldDirty(field);
         }
 
         for (const field of modifiedFields) {
             // oxlint-disable-next-line typescript/no-floating-promises
             emitModelInstanceEvent(this.__instance(), 'modified', { field });
         }
+    }
+
+    public getAttributeTranslation(field: StringField, language: string): string | undefined {
+        return getAttributeTranslation(this, field, language);
+    }
+
+    public getAttributeTranslations(field: StringField): Record<string, string> {
+        return getAttributeTranslations(this, field);
+    }
+
+    public getOriginalAttributeTranslations(field: StringField): Record<string, string> {
+        return getOriginalAttributeTranslations(this, field);
+    }
+
+    public setAttributeTranslation(field: StringField, language: string, value: string): void {
+        setAttributeTranslation(this, field, language, value);
+    }
+
+    public unsetAttributeTranslation(field: StringField, language: string): void {
+        unsetAttributeTranslation(this, field, language);
     }
 
     public getOriginalAttributes(): Attributes {
@@ -812,6 +859,10 @@ export default class Model<
 
             documentModel._attributes = freshInstance._attributes;
             documentModel._originalAttributes = freshInstance._originalAttributes;
+            documentModel._attributeLanguages = freshInstance._attributeLanguages;
+            documentModel._originalAttributeLanguages = freshInstance._originalAttributeLanguages;
+            documentModel._attributeTranslations = freshInstance._attributeTranslations;
+            documentModel._originalAttributeTranslations = freshInstance._originalAttributeTranslations;
             documentModel._dirtyAttributes = new Set();
             documentModel._malformedAttributes = freshInstance._malformedAttributes;
             documentModel._pendingMalformedAttributeFixes = null;
@@ -1010,6 +1061,10 @@ export default class Model<
         this._dirtyAttributes.clear();
         this._pendingMalformedAttributeFixes = null;
         this._originalAttributes = objectDeepClone(this._attributes);
+        this._originalAttributeLanguages = this._attributeLanguages ? objectDeepClone(this._attributeLanguages) : null;
+        this._originalAttributeTranslations = this._attributeTranslations
+            ? objectDeepClone(this._attributeTranslations)
+            : null;
     }
 
     public usesRDFPrefixAliases(): boolean {
@@ -2076,5 +2131,25 @@ export default class Model<
         }
 
         return attributes;
+    }
+
+    protected markFieldDirty(field: string): void {
+        this._dirtyAttributes.add(field as FieldName);
+        this.removeStaleRDFProperties(this.getFieldRDFPropertyValues(field));
+
+        if (this._malformedAttributes?.delete(field as FieldName)) {
+            (this._pendingMalformedAttributeFixes ??= new Set()).add(field as FieldName);
+        }
+
+        if (this._malformedAttributes?.size === 0) {
+            this._malformedAttributes = null;
+        }
+    }
+
+    protected markFieldModified(field: string): void {
+        this.markFieldDirty(field);
+
+        // oxlint-disable-next-line typescript/no-floating-promises
+        emitModelInstanceEvent(this.__instance(), 'modified', { field });
     }
 }
