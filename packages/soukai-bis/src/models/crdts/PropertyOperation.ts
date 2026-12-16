@@ -1,5 +1,5 @@
 import type { SparqlUpdate } from '@noeldemartin/solid-utils';
-import { RDFNamedNode } from '@noeldemartin/solid-utils';
+import { RDFNamedNode, RDFQuad } from '@noeldemartin/solid-utils';
 import type { Quad, Quad_Predicate } from '@rdfjs/types';
 import { CRDT_PROPERTY, CRDT_PROPERTY_PREDICATE } from 'soukai-bis/lib/internals/rdf';
 import { getRDFIRIVariants, getRDFNamedNodeVariants } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
@@ -43,8 +43,11 @@ export default class PropertyOperation extends Model {
         ];
     }
 
-    protected getHashContent(): string[] {
-        return [...super.getHashContent(), this.property];
+    protected getHashStatements(subject: RDFNamedNode): Quad[] {
+        return [
+            ...super.getHashStatements(subject),
+            new RDFQuad(subject, CRDT_PROPERTY_PREDICATE, new RDFNamedNode(this.property)),
+        ];
     }
 
     protected matchesQuad(quad: Quad): boolean {

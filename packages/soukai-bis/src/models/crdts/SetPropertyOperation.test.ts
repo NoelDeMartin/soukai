@@ -129,14 +129,14 @@ describe('SetPropertyOperation', () => {
 
         // Assert
         const expectedHash = md5(
-            JSON.stringify([
-                `${documentUrl}#it`,
-                '2026-07-12T00:00:00.000Z',
-                'https://vocab.noeldemartin.com/crdt/SetPropertyOperation',
-                'https://schema.org/name',
-                '"Alice"',
-                '"Bob"',
-            ]),
+            [
+                `<${documentUrl}#it-operation> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://vocab.noeldemartin.com/crdt/SetPropertyOperation> .\n`,
+                `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/date> "2026-07-12T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .\n`,
+                `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/property> <https://schema.org/name> .\n`,
+                `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/resource> <${documentUrl}#it> .\n`,
+                `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/value> "Alice" .\n`,
+                `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/value> "Bob" .\n`,
+            ].join(''),
         );
 
         expect(url).toEqual(`${documentUrl}#it-operation-${expectedHash}`);
@@ -145,14 +145,14 @@ describe('SetPropertyOperation', () => {
         expect(createOperation(`${documentUrl}#it`, ['Alice', 'Bob'], true).mintUrl()).not.toEqual(url);
         expect(createOperation(documentUrl, ['Alice', 'Bob']).mintUrl()).toEqual(
             `${documentUrl}#operation-${md5(
-                JSON.stringify([
-                    documentUrl,
-                    '2026-07-12T00:00:00.000Z',
-                    'https://vocab.noeldemartin.com/crdt/SetPropertyOperation',
-                    'https://schema.org/name',
-                    '"Alice"',
-                    '"Bob"',
-                ]),
+                [
+                    `<${documentUrl}#operation> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://vocab.noeldemartin.com/crdt/SetPropertyOperation> .\n`,
+                    `<${documentUrl}#operation> <https://vocab.noeldemartin.com/crdt/date> "2026-07-12T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .\n`,
+                    `<${documentUrl}#operation> <https://vocab.noeldemartin.com/crdt/property> <https://schema.org/name> .\n`,
+                    `<${documentUrl}#operation> <https://vocab.noeldemartin.com/crdt/resource> <${documentUrl}> .\n`,
+                    `<${documentUrl}#operation> <https://vocab.noeldemartin.com/crdt/value> "Alice" .\n`,
+                    `<${documentUrl}#operation> <https://vocab.noeldemartin.com/crdt/value> "Bob" .\n`,
+                ].join(''),
             )}`,
         );
     });
@@ -174,14 +174,14 @@ describe('SetPropertyOperation', () => {
 
         // Assert
         const expectedHash = md5(
-            JSON.stringify([
-                resourceUrl,
-                '2026-07-12T00:00:00.000Z',
-                'https://vocab.noeldemartin.com/crdt/SetPropertyOperation',
-                'https://schema.org/name',
-                `"${highBmpValue}"`,
-                `"${astralValue}"`,
-            ]),
+            [
+                `<${resourceUrl}-operation> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://vocab.noeldemartin.com/crdt/SetPropertyOperation> .\n`,
+                `<${resourceUrl}-operation> <https://vocab.noeldemartin.com/crdt/date> "2026-07-12T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .\n`,
+                `<${resourceUrl}-operation> <https://vocab.noeldemartin.com/crdt/property> <https://schema.org/name> .\n`,
+                `<${resourceUrl}-operation> <https://vocab.noeldemartin.com/crdt/resource> <${resourceUrl}> .\n`,
+                `<${resourceUrl}-operation> <https://vocab.noeldemartin.com/crdt/value> "${highBmpValue}" .\n`,
+                `<${resourceUrl}-operation> <https://vocab.noeldemartin.com/crdt/value> "${astralValue}" .\n`,
+            ].join(''),
         );
 
         expect(url).toEqual(`${resourceUrl}-operation-${expectedHash}`);
@@ -202,12 +202,12 @@ describe('SetPropertyOperation', () => {
         // Assert
         expect(url).toEqual(
             `${documentUrl}#it-operation-${md5(
-                JSON.stringify([
-                    `${documentUrl}#it`,
-                    '2026-07-12T00:00:00.000Z',
-                    'https://vocab.noeldemartin.com/crdt/UnsetPropertyOperation',
-                    'https://schema.org/name',
-                ]),
+                [
+                    `<${documentUrl}#it-operation> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://vocab.noeldemartin.com/crdt/UnsetPropertyOperation> .\n`,
+                    `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/date> "2026-07-12T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .\n`,
+                    `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/property> <https://schema.org/name> .\n`,
+                    `<${documentUrl}#it-operation> <https://vocab.noeldemartin.com/crdt/resource> <${documentUrl}#it> .\n`,
+                ].join(''),
             )}`,
         );
     });
@@ -227,11 +227,11 @@ describe('SetPropertyOperation', () => {
         expect(urls[0]).not.toEqual(urls[1]);
         expect(urls[0]).toEqual(
             `${resourceUrl}-operation-${md5(
-                JSON.stringify([
-                    resourceUrl,
-                    '2026-07-12T00:00:00.000Z',
-                    'https://vocab.noeldemartin.com/crdt/DeleteOperation',
-                ]),
+                [
+                    `<${resourceUrl}-operation> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://vocab.noeldemartin.com/crdt/DeleteOperation> .\n`,
+                    `<${resourceUrl}-operation> <https://vocab.noeldemartin.com/crdt/date> "2026-07-12T00:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime> .\n`,
+                    `<${resourceUrl}-operation> <https://vocab.noeldemartin.com/crdt/resource> <${resourceUrl}> .\n`,
+                ].join(''),
             )}`,
         );
     });

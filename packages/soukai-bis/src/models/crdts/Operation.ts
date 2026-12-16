@@ -1,6 +1,5 @@
-import { RDFNamedNode } from '@noeldemartin/solid-utils';
+import { RDFNamedNode, RDFQuad, rdfHash } from '@noeldemartin/solid-utils';
 import type { SparqlUpdate } from '@noeldemartin/solid-utils';
-import { md5 } from '@noeldemartin/utils';
 import type { Quad, Quad_Object, Quad_Subject } from '@rdfjs/types';
 import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
@@ -11,6 +10,7 @@ import {
     CRDT_RESOURCE_PREDICATE,
     RDF_TYPE,
     RDF_TYPE_PREDICATE,
+    createRDFLiteral,
 } from 'soukai-bis/lib/internals/rdf';
 import type { MintUrlOptions } from 'soukai-bis/models/Model';
 import { requireBootedModel } from 'soukai-bis/models/registry';
@@ -81,15 +81,22 @@ export default class Operation extends Model implements EngineOperation {
             return super.newUrl(options);
         }
 
-        const hashSuffix = options.resourceHash ?? md5(JSON.stringify(this.getHashContent()));
+        const urlPrefix = this.resourceUrl.includes('#')
+            ? `${this.resourceUrl}-operation`
+            : `${this.resourceUrl}#operation`;
+        const hashSuffix = options.resourceHash ?? rdfHash(this.getHashStatements(new RDFNamedNode(urlPrefix)));
 
-        return this.resourceUrl.includes('#')
-            ? `${this.resourceUrl}-operation-${hashSuffix}`
-            : `${this.resourceUrl}#operation-${hashSuffix}`;
+        return `${urlPrefix}-${hashSuffix}`;
     }
 
-    protected getHashContent(): string[] {
-        return [this.resourceUrl, this.date.toISOString(), ...this.static().getRDFClasses().sort()];
+    protected getHashStatements(subject: RDFNamedNode): Quad[] {
+        return [
+            ...this.static()
+                .getRDFClasses()
+                .map((rdfClass) => new RDFQuad(subject, RDF_TYPE_PREDICATE, new RDFNamedNode(rdfClass))),
+            new RDFQuad(subject, CRDT_RESOURCE_PREDICATE, new RDFNamedNode(this.resourceUrl)),
+            new RDFQuad(subject, CRDT_DATE_PREDICATE, createRDFLiteral(this.date)),
+        ];
     }
 
     protected getTypeQuads(): Quad_Object[] {
