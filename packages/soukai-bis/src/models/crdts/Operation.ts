@@ -84,7 +84,8 @@ export default class Operation extends Model implements EngineOperation {
         const urlPrefix = this.resourceUrl.includes('#')
             ? `${this.resourceUrl}-operation`
             : `${this.resourceUrl}#operation`;
-        const hashSuffix = options.resourceHash ?? rdfHash(this.getHashStatements(new RDFNamedNode(urlPrefix)));
+        const hashSuffix =
+            options.resourceHash ?? rdfHash(this.getHashStatements(new RDFNamedNode(urlPrefix)), { algorithm: 'md5' });
 
         return `${urlPrefix}-${hashSuffix}`;
     }
