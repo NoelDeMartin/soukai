@@ -303,13 +303,18 @@ describe('Sync', () => {
             public static override sync = false;
         }
 
+        class LateRemoteModel extends Model {
+            public static override remote = true;
+            public static override sync = true;
+        }
+
         forceEnv('development');
 
         try {
             await Sync.boot({ storageProvider: new FakeSyncStorageProvider() });
 
             // Act
-            bootModels({ LateSyncedModel, LateUnsyncedModel });
+            bootModels({ LateRemoteModel, LateSyncedModel, LateUnsyncedModel });
 
             // Assert
             expect(warn).toHaveBeenCalledOnce();

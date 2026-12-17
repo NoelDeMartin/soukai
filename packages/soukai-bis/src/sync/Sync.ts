@@ -550,6 +550,7 @@ export class SyncService {
         return onModelBooted((modelClass) => {
             if (
                 isCoreModel(modelClass) ||
+                modelClass.remote ||
                 getSyncDeclaration(modelClass) === false ||
                 this._models.some(({ model }) => model === modelClass)
             ) {
