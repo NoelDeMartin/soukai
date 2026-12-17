@@ -8,6 +8,7 @@ import ConfiguredModel from './testing/stubs/ConfiguredModel';
 import ContainerFilesModel from './testing/stubs/ContainerFilesModel';
 import InheritedModel from './testing/stubs/InheritedModel';
 import PlainModel from './testing/stubs/PlainModel';
+import RemoteModel from './testing/stubs/RemoteModel';
 import StringFilesModel from './testing/stubs/StringFilesModel';
 import SyncedModel from './testing/stubs/SyncedModel';
 import UnsyncedModel from './testing/stubs/UnsyncedModel';
@@ -27,6 +28,7 @@ describe('Sync declarations', () => {
             SyncedModel,
             InheritedModel,
             UnsyncedModel,
+            RemoteModel,
             ConfiguredModel,
             ContainerFilesModel,
             StringFilesModel,
@@ -64,7 +66,7 @@ describe('Sync declarations', () => {
 
     it('discovers booted models automatically when Sync.boot() omits models', async () => {
         // Arrange
-        bootModels({ ConfiguredModel, SyncedModel, UnsyncedModel });
+        bootModels({ ConfiguredModel, RemoteModel, SyncedModel, UnsyncedModel });
 
         // Act
         await Sync.boot({ storageProvider: new FakeSyncStorageProvider() });
@@ -84,5 +86,6 @@ describe('Sync declarations', () => {
             ],
         });
         expect(Sync.models.find(({ model }) => model === UnsyncedModel)).toBeUndefined();
+        expect(Sync.models.find(({ model }) => model === RemoteModel)).toBeUndefined();
     });
 });

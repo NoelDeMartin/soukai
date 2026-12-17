@@ -59,7 +59,7 @@ export function getSyncApplicationModels(
     const applicationModels: SyncApplicationModel[] = [];
 
     for (const modelClass of modelClasses) {
-        if (isCoreModel(modelClass)) {
+        if (isCoreModel(modelClass) || modelClass.remote) {
             continue;
         }
 
