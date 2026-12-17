@@ -374,3 +374,52 @@ const maybeBlob = await readFileIfExists(movie.posterUrl);
 ```
 
 When the default engine is a local engine, files that aren't [stored offline](../advanced/local-first.md#configuration) only keep their metadata locally, so their contents will be read from the [remote engine](./engines.md#remote-engine) instead.
+
+## Polymorphic relations
+
+A relation reads related models as the class it names. When that class has subclasses, you can use `.polymorphic()` to read each related model as the most specific of them that it matches instead:
+
+```ts
+// Message.schema.ts
+export default defineSchema({
+    rdfContext: 'https://example.org/',
+    rdfClass: 'Message',
+    fields: {
+        text: string(),
+    },
+});
+
+// Invitation.schema.ts
+export default defineSchema(Message, {
+    rdfClasses: ['https://example.org/Message', 'https://example.org/Invitation'],
+    fields: {
+        event: url(),
+    },
+});
+
+// Delivery.schema.ts
+export default defineSchema({
+    fields: {
+        messageUrl: url(),
+    },
+    relations: {
+        message: belongsToOne('Message', 'messageUrl').polymorphic(),
+    },
+});
+```
+
+With this definition, `delivery.message` is an `Invitation` when the resource has the `Invitation` class, and a `Message` otherwise.
+
+Related models are found as usual, by the classes of the related model. Then, each one is read as the booted subclass that matches it best:
+
+- Only subclasses that declare their own RDF classes are considered. A subclass that only adds fields or relations can't be told apart from its parent.
+- Deeper subclasses win, and then those with more RDF classes.
+- If several subclasses match equally, the one booted first wins.
+
+The relation is still typed with the class it names, so you can use `instanceof` to tell the subclasses apart:
+
+```ts
+if (delivery.message instanceof Invitation) {
+    console.log(delivery.message.event);
+}
+```

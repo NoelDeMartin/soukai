@@ -1,14 +1,17 @@
-import { arrayFrom, arrayUnique, required, tap, uuid } from '@noeldemartin/utils';
+import { arrayFrom, arrayUnique, isTruthy, required, tap, uuid } from '@noeldemartin/utils';
 import type { Constructor, Nullable } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
 import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
 import RelationNotLoadedError from 'soukai-bis/errors/RelationNotLoadedError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { cascadeDeletes, deleteModels, markForDeletion } from 'soukai-bis/models/concerns/deletes';
-import { isUsingSameDocument } from 'soukai-bis/models/concerns/rdf';
+import { findMatchingRDFResourceUrls, isUsingSameDocument } from 'soukai-bis/models/concerns/rdf';
 import { emitModelInstanceEvent } from 'soukai-bis/models/events';
 import { getSchema } from 'soukai-bis/models/internals/model';
+import { getDocumentQuads } from 'soukai-bis/models/internals/rdf';
+import { findInDocument, loadAllFromDocuments } from 'soukai-bis/models/internals/reading';
 import type Model from 'soukai-bis/models/Model';
+import type { FindFromRDFOptions } from 'soukai-bis/models/ModelBuilder';
 import type { Schema } from 'soukai-bis/models/schema';
 import type { GetModelInput, ModelConstructor, ModelsCache } from 'soukai-bis/models/types';
 import { buildModelsCache, isModelClass, isModelClassOrSubclass } from 'soukai-bis/models/utils';
@@ -21,6 +24,7 @@ import {
     NEW_MODEL,
     NEW_MODELS,
 } from './utils/internals';
+import { resolvePolymorphicClass } from './utils/polymorphism';
 import type { OnDeleteAction } from './utils/schema';
 import type { GetRelatedModelInput, RelationConstructor } from './utils/types';
 
@@ -35,6 +39,7 @@ export interface RelationOptions {
     usingSameDocument?: boolean;
     from?: string;
     onDelete?: OnDeleteAction | null;
+    polymorphic?: boolean;
 }
 
 export interface RelationLoadOptions {
@@ -91,6 +96,7 @@ export default abstract class Relation<
     public foreignKeyName: string | null;
     public localKeyName: string;
     public usingSameDocument: boolean = false;
+    public polymorphic: boolean = false;
     public relatedContainerUrlProperty: string | null = null;
     public onDelete: OnDeleteAction | null = null;
     public documentModelsLoaded: boolean = false;
@@ -109,6 +115,7 @@ export default abstract class Relation<
             : (options.foreignKeyName ?? null);
         this.localKeyName = options.localKeyName ?? 'url';
         this.usingSameDocument = options.usingSameDocument ?? false;
+        this.polymorphic = options.polymorphic ?? false;
         this.relatedContainerUrlProperty = options.from ?? null;
         this.onDelete = options.onDelete ?? null;
     }
@@ -153,9 +160,55 @@ export default abstract class Relation<
     public async loadAllRelatedModels(options: RelationLoadOptions = {}): Promise<Related[]> {
         const containerUrl = this.resolveRelatedContainerUrl();
 
+        if (this.polymorphic) {
+            return this.loadAllPolymorphicModels(containerUrl ?? this.relatedClass.defaultContainerUrl, options);
+        }
+
         return containerUrl
             ? this.relatedClass.all({ from: containerUrl, includeSoftDeleted: options.includeSoftDeleted })
             : this.relatedClass.all({ includeSoftDeleted: options.includeSoftDeleted });
+    }
+
+    protected async loadRelatedFromRDF(quads: Quad[], options: FindFromRDFOptions = {}): Promise<Related[]> {
+        if (!this.polymorphic) {
+            return this.relatedClass.fromRDF(quads).all(options);
+        }
+
+        const modelsCache = options.modelsCache ?? new Map();
+        const urls = findMatchingRDFResourceUrls(this.relatedClass, quads, options);
+        const models = await Promise.all(
+            urls.map((url) => this.findRelatedFromRDF(quads, url, { ...options, modelsCache })),
+        );
+
+        return models.filter(isTruthy);
+    }
+
+    protected async findRelatedFromRDF(
+        quads: Quad[],
+        url: string,
+        options: FindFromRDFOptions = {},
+    ): Promise<Related | null> {
+        const relatedClass = this.polymorphic
+            ? resolvePolymorphicClass(this.relatedClass, quads, url)
+            : this.relatedClass;
+
+        return relatedClass.fromRDF(quads).find(url, options);
+    }
+
+    protected async findRelatedByUrl(url: string, options: FindFromRDFOptions = {}): Promise<Related | null> {
+        if (!this.polymorphic) {
+            return this.relatedClass.find(url, options);
+        }
+
+        return findInDocument(this.relatedClass.requireEngine(), url, (document) =>
+            this.findRelatedFromRDF(getDocumentQuads(document), url, options),
+        );
+    }
+
+    private async loadAllPolymorphicModels(containerUrl: string, options: RelationLoadOptions): Promise<Related[]> {
+        return loadAllFromDocuments(this.relatedClass.requireEngine(), { containerUrl }, (document) =>
+            this.loadRelatedFromRDF(getDocumentQuads(document), { includeSoftDeleted: options.includeSoftDeleted }),
+        );
     }
 
     public requireForeignKeyName(): string {

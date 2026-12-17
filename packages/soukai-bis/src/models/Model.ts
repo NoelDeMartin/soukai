@@ -2,7 +2,6 @@ import { SolidDocumentPermissions, quadsToJsonLD, quadsToTurtle } from '@noeldem
 import type { JsonLD, SolidDocument, SolidDocumentPermission } from '@noeldemartin/solid-utils';
 import {
     MagicObject,
-    applyStrictChecks,
     arrayFrom,
     arrayUnique,
     deepEquals,
@@ -29,7 +28,6 @@ import type { LocalEngineWriteOptions } from 'soukai-bis/engines/LocalEngine';
 import { getEngine, getRemoteEngine, requireEngine, requireRemoteEngine } from 'soukai-bis/engines/state';
 import { isLocalEngine, isSolidEngine } from 'soukai-bis/engines/utils';
 import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
-import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
 import InvalidAttributeError from 'soukai-bis/errors/InvalidAttributeError';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
 import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
@@ -101,6 +99,7 @@ import {
 import type { MODEL_TIMESTAMPS_MARKER } from './internals/model';
 import { createWACAuthorization, updatePublicPermissions } from './internals/permissions';
 import { convertToRelativeQuads, serializeToRDF } from './internals/rdf';
+import { findInDocument, loadAllFromDocuments } from './internals/reading';
 import { resolveTypeIndex } from './interop/internals';
 import type TypeIndex from './interop/TypeIndex';
 import type { RDFClassesInput } from './matching/RDFClassesMatcher';
@@ -333,20 +332,7 @@ export default class Model<
         url: string,
         options: FindOptions = {},
     ): Promise<ModelWithUrl<T> | null> {
-        const engine = this.requireEngine();
-
-        try {
-            const document = await engine.readDocument(urlRoute(url));
-            const model = await this.fromDocument(document).find(url, options);
-
-            return model;
-        } catch (error) {
-            if (applyStrictChecks() && !isInstanceOf(error, DocumentNotFoundError) && !isInstanceOf(error, ZodError)) {
-                throw error;
-            }
-
-            return null;
-        }
+        return findInDocument(this.requireEngine(), url, (document) => this.fromDocument(document).find(url, options));
     }
 
     public static async findOrFail<T extends Model>(this: ModelConstructor<T>, url: string): Promise<ModelWithUrl<T>> {
@@ -359,43 +345,18 @@ export default class Model<
         this: ModelConstructor<T>,
         options: LoadAllOptions = {},
     ): Promise<ModelWithUrl<T>[]> {
-        try {
-            const documents = await this.requireEngine().readDocuments(
-                options.$in
-                    ? { urls: options.$in }
-                    : {
-                          containerUrl: options.from ?? this.defaultContainerUrl,
-                          deep: options.deep,
-                          depth: options.depth,
-                      },
-            );
-
-            const models = await Promise.all(
-                Object.values(documents).map(async (document) => {
-                    try {
-                        return await this.fromDocument(document).all({
-                            includeSoftDeleted: options.includeSoftDeleted,
-                        });
-                    } catch (error) {
-                        if (!options.onDocumentError) {
-                            throw error;
-                        }
-
-                        options.onDocumentError(error, document.url);
-
-                        return [];
-                    }
-                }),
-            );
-
-            return models.flat();
-        } catch (error) {
-            if (!isInstanceOf(error, DocumentNotFoundError)) {
-                throw error;
-            }
-
-            return [];
-        }
+        return loadAllFromDocuments(
+            this.requireEngine(),
+            options.$in
+                ? { urls: options.$in }
+                : {
+                      containerUrl: options.from ?? this.defaultContainerUrl,
+                      deep: options.deep,
+                      depth: options.depth,
+                  },
+            (document) => this.fromDocument(document).all({ includeSoftDeleted: options.includeSoftDeleted }),
+            options.onDocumentError,
+        );
     }
 
     public static async create<T extends Model>(

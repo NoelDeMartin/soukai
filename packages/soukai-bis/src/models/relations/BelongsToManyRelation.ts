@@ -2,6 +2,7 @@ import { arrayFrom, arrayUnique, isTruthy, mixed, urlRoute } from '@noeldemartin
 import type { Quad } from '@rdfjs/types';
 import { emitModelInstanceEvent } from 'soukai-bis/models/events';
 import { canonicalModel } from 'soukai-bis/models/internals/model';
+import { getDocumentQuads } from 'soukai-bis/models/internals/rdf';
 import type Model from 'soukai-bis/models/Model';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
@@ -36,7 +37,7 @@ export default class BelongsToManyRelation<
 
     public async loadFromDocumentRDF(quads: Quad[], options: LoadFromDocumentRDFOptions = {}): Promise<void> {
         const foreignKeys = this.getForeignKeys().map(String);
-        const allRelated = await this.relatedClass.fromRDF(quads).all(options);
+        const allRelated = await this.loadRelatedFromRDF(quads, options);
         const related = allRelated.filter((model) =>
             foreignKeys.includes(model.getAttribute(this.localKeyName) as string),
         );
@@ -330,7 +331,7 @@ export default class BelongsToManyRelation<
 
                 return (
                     document &&
-                    this.relatedClass.fromDocument(document).find(url, {
+                    this.findRelatedFromRDF(getDocumentQuads(document), url, {
                         modelsCache,
                         includeSoftDeleted: options.includeSoftDeleted,
                     })

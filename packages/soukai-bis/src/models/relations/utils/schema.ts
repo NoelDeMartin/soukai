@@ -59,6 +59,7 @@ export class SchemaRelationDefinition<
             autoload?: boolean;
             from?: string;
             onDelete?: OnDeleteAction | null;
+            polymorphic?: boolean;
         } = {},
     ) {}
 
@@ -76,6 +77,12 @@ export class SchemaRelationDefinition<
 
     public onDelete(action: OnDeleteAction | null): this {
         this.options.onDelete = action;
+
+        return this;
+    }
+
+    public polymorphic(polymorphic: boolean = true): this {
+        this.options.polymorphic = polymorphic;
 
         return this;
     }

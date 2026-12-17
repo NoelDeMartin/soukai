@@ -8,7 +8,7 @@ import { tracksLocalChanges } from 'soukai-bis/models/local-changes';
 import type Model from 'soukai-bis/models/Model';
 import type { GetModelInput, ModelConstructor } from 'soukai-bis/models/types';
 
-import type { RelationLoadOptions } from './Relation';
+import type { RelationLoadOptions, RelationOptions } from './Relation';
 import SingleModelRelation from './SingleModelRelation';
 import type { GetRelatedModelInput } from './utils/types';
 
@@ -28,8 +28,8 @@ export default class IsContainedByRelation<
         );
     }
 
-    public constructor(parent: Parent, relatedClass: RelatedClass) {
-        super(parent, relatedClass, { foreignKeyName: 'resourceUrls' });
+    public constructor(parent: Parent, relatedClass: RelatedClass, options: RelationOptions = {}) {
+        super(parent, relatedClass, { ...options, foreignKeyName: 'resourceUrls' });
     }
 
     public async load(options: RelationLoadOptions = {}): Promise<Related | null> {
@@ -39,7 +39,7 @@ export default class IsContainedByRelation<
 
         const containerUrl = requireUrlParentDirectory(this.parent.url);
 
-        this.related = await this.relatedClass.find(containerUrl, options);
+        this.related = await this.findRelatedByUrl(containerUrl, options);
 
         return this.related;
     }

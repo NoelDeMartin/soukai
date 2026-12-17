@@ -1,3 +1,5 @@
+import type Message from 'soukai-bis/models/relations/testing/stubs/Message';
+
 import type Animal from './Animal';
 import type Episode from './Episode';
 import type EpisodeWithTombstone from './EpisodeWithTombstone';
@@ -43,6 +45,7 @@ declare module 'soukai-bis' {
         InverseEpisode: typeof InverseEpisode;
         InverseSeason: typeof InverseSeason;
         ManagerGrant: typeof ManagerGrant;
+        Message: typeof Message;
         Movie: typeof Movie;
         MovieWithHistory: typeof MovieWithHistory;
         MoviesCollection: typeof MoviesCollection;

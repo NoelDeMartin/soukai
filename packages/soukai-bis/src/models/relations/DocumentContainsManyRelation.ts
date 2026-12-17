@@ -1,5 +1,6 @@
 import type { Quad } from '@rdfjs/types';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
+import { getDocumentQuads } from 'soukai-bis/models/internals/rdf';
 import type Model from 'soukai-bis/models/Model';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
@@ -25,7 +26,7 @@ export default class DocumentContainsManyRelation<
     }
 
     public async loadFromDocumentRDF(quads: Quad[], options: LoadFromDocumentRDFOptions = {}): Promise<void> {
-        this.related = await this.relatedClass.fromRDF(quads).all(options);
+        this.related = await this.loadRelatedFromRDF(quads, options);
         this.documentModelsLoaded = true;
         this[MODELS_IN_SAME_DOCUMENT] = this.related;
     }
@@ -81,7 +82,7 @@ export default class DocumentContainsManyRelation<
         const engine = this.parent.static().requireEngine();
         const document = await engine.readDocument(documentUrl);
 
-        return this.relatedClass.fromDocument(document).all({
+        return this.loadRelatedFromRDF(getDocumentQuads(document), {
             modelsCache: this.getDocumentModelsCache(),
             includeSoftDeleted: options.includeSoftDeleted,
         });

@@ -14,6 +14,15 @@ import { forgetAuthorizationProtocols } from 'soukai-bis/models/internals/permis
 import MultiClassTask from 'soukai-bis/models/interop/testing/stubs/MultiClassTask';
 import Gallery from 'soukai-bis/models/ldp/testing/stubs/Gallery';
 import Blogger from 'soukai-bis/models/relations/testing/stubs/Blogger';
+import Delivery from 'soukai-bis/models/relations/testing/stubs/Delivery';
+import Feed from 'soukai-bis/models/relations/testing/stubs/Feed';
+import Invitation from 'soukai-bis/models/relations/testing/stubs/Invitation';
+import Message from 'soukai-bis/models/relations/testing/stubs/Message';
+import MessagesFolder from 'soukai-bis/models/relations/testing/stubs/MessagesFolder';
+import MessageWithPriority from 'soukai-bis/models/relations/testing/stubs/MessageWithPriority';
+import Reminder from 'soukai-bis/models/relations/testing/stubs/Reminder';
+import ScheduledReminder from 'soukai-bis/models/relations/testing/stubs/ScheduledReminder';
+import UrgentInvitation from 'soukai-bis/models/relations/testing/stubs/UrgentInvitation';
 import TodoWithHooks from 'soukai-bis/models/testing/stubs/TodoWithHooks';
 import TranslatableMovie from 'soukai-bis/models/testing/stubs/TranslatableMovie';
 import Sync from 'soukai-bis/sync/Sync';
@@ -81,14 +90,20 @@ beforeEach(async () => {
             Animal,
             Blogger,
             CascadingMovie,
+            Delivery,
             Episode,
             EpisodeWithTombstone,
+            Feed,
             Franchise,
             Gallery,
             Group,
+            Invitation,
             InverseEpisode,
             InverseSeason,
             ManagerGrant,
+            Message,
+            MessagesFolder,
+            MessageWithPriority,
             MigratingTask,
             Movie,
             MoviesCollection,
@@ -105,8 +120,10 @@ beforeEach(async () => {
             RatedMovie,
             Rating,
             RatingWithHistory,
+            Reminder,
             Review,
             ReviewedMovie,
+            ScheduledReminder,
             Season,
             SeasonWithTombstone,
             Show,
@@ -119,6 +136,7 @@ beforeEach(async () => {
             TodoWithHooks,
             Track,
             TranslatableMovie,
+            UrgentInvitation,
             User,
             UserWithHistory,
             WatchAction,

@@ -45,6 +45,7 @@ export function createRelation(parent: Model, name: string): Relation {
         usingSameDocument: definition.options.usingSameDocument,
         from: definition.options.from,
         onDelete: definition.options.onDelete,
+        polymorphic: definition.options.polymorphic,
     });
 }
 

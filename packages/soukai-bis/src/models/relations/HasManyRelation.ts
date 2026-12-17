@@ -1,5 +1,6 @@
 import { mixed } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
+import { getDocumentQuads } from 'soukai-bis/models/internals/rdf';
 import type Model from 'soukai-bis/models/Model';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
@@ -71,7 +72,7 @@ export default class HasManyRelation<
 
             const engine = this.parent.static().requireEngine();
             const document = await engine.readDocument(documentUrl);
-            const relatedModels = await this.relatedClass.fromDocument(document).all({
+            const relatedModels = await this.loadRelatedFromRDF(getDocumentQuads(document), {
                 modelsCache: this.getDocumentModelsCache(),
                 includeSoftDeleted: options.includeSoftDeleted,
             });
@@ -89,7 +90,7 @@ export default class HasManyRelation<
         options: LoadFromDocumentRDFOptions = {},
     ): Promise<Related[]> {
         const localKey = this.parent.getAttribute(this.localKeyName);
-        const allRelated = await this.relatedClass.fromRDF(quads).all(options);
+        const allRelated = await this.loadRelatedFromRDF(quads, options);
 
         return allRelated.filter((model) => this.matchesForeignKey(model, localKey));
     }

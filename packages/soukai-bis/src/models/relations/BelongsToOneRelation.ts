@@ -23,7 +23,7 @@ export default class BelongsToOneRelation<
         const foreignKey = this.parent.getAttribute(this.requireForeignKeyName());
         const related = foreignKey
             ? // oxlint-disable-next-line typescript/no-base-to-string
-              await this.relatedClass.fromRDF(quads).find(String(foreignKey), options)
+              await this.findRelatedFromRDF(quads, String(foreignKey), options)
             : null;
 
         this.documentModelsLoaded = true;
@@ -160,7 +160,7 @@ export default class BelongsToOneRelation<
         }
 
         // oxlint-disable-next-line typescript/no-base-to-string
-        return this.relatedClass.find(String(foreignKey), {
+        return this.findRelatedByUrl(String(foreignKey), {
             modelsCache: this.getDocumentModelsCache(),
             includeSoftDeleted: options.includeSoftDeleted,
         });

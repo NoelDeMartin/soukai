@@ -1,11 +1,12 @@
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
+import { getDocumentQuads } from 'soukai-bis/models/internals/rdf';
 import type Container from 'soukai-bis/models/ldp/Container';
 import type Model from 'soukai-bis/models/Model';
 import { isBootedModelInstance } from 'soukai-bis/models/registry';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
 import MultiModelRelation from './MultiModelRelation';
-import type { DetachOptions, RelationLoadOptions } from './Relation';
+import type { DetachOptions, RelationLoadOptions, RelationOptions } from './Relation';
 import { CLASS_MARKER } from './utils/internals';
 import type { GetRelatedModelInput, RelatedModelReferences } from './utils/types';
 
@@ -16,8 +17,8 @@ export default class ContainsRelation<
 > extends MultiModelRelation<Parent, Related, RelatedClass, never, [options: { delete: true }]> {
     public static [CLASS_MARKER] = ['ContainsRelation', ...MultiModelRelation[CLASS_MARKER]];
 
-    public constructor(parent: Parent, relatedClass: RelatedClass) {
-        super(parent, relatedClass, { foreignKeyName: '__unused__' as never });
+    public constructor(parent: Parent, relatedClass: RelatedClass, options: RelationOptions = {}) {
+        super(parent, relatedClass, { ...options, foreignKeyName: '__unused__' as never });
 
         if (!isBootedModelInstance(parent, 'Container')) {
             throw new SoukaiError(
@@ -166,7 +167,7 @@ export default class ContainsRelation<
                     return [];
                 }
 
-                return this.relatedClass.fromDocument(document).all(options);
+                return this.loadRelatedFromRDF(getDocumentQuads(document), options);
             }),
         );
 
