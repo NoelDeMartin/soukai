@@ -85,6 +85,21 @@ console.log(await user.toTurtle());
 console.log(await user.toJsonLD());
 ```
 
+All three methods include any timestamp metadata and CRDT operations by default. You can omit either one.
+
+- `timestamps: false` omits timestamp metadata.
+- `history: false` omits CRDT operations.
+
+`toJsonLD()` returns an `@graph`. Pass `ids: false` to omit model URLs. External URLs stay intact, and blank-node labels preserve internal links.
+
+```ts
+const jsonld = await recipe.toJsonLD({
+    ids: false,
+    timestamps: false,
+    history: false,
+});
+```
+
 To go the other way around, there are four static entry points for the different RDF representations:
 
 - `Model.fromRDF(quads)` — from an array of RDF/JS quads

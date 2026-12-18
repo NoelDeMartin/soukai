@@ -1,4 +1,4 @@
-import { turtleToQuads } from '@noeldemartin/solid-utils';
+import { isJsonLDGraph, turtleToQuads } from '@noeldemartin/solid-utils';
 import { FakeResponse, FakeServer, fakeDocumentUrl, fakeResourceUrl } from '@noeldemartin/testing';
 import { required } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
@@ -7,7 +7,7 @@ import SolidEngine from 'soukai-bis/engines/SolidEngine';
 import { setEngine, setRemoteEngine } from 'soukai-bis/engines/state';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
 import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
-import { XSD_DATE_TIME } from 'soukai-bis/lib/internals/rdf';
+import { CRDT_CREATED_AT, CRDT_DATE, XSD_DATE_TIME } from 'soukai-bis/lib/internals/rdf';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import { stopTrackingLocalChanges, trackLocalChanges } from 'soukai-bis/models/local-changes';
 import Animal from 'soukai-bis/testing/stubs/Animal';
@@ -374,6 +374,50 @@ describe('Model', () => {
                 },
             },
         });
+    });
+
+    it('can omit timestamp metadata and history independently from RDF exports', async () => {
+        // Arrange
+        class ExportedMovie extends defineSchema(Movie, { history: true }) {}
+        bootModels({ ExportedMovie });
+
+        const movie = await ExportedMovie.create({ title: 'Spirited Away' });
+        await movie.update({ title: 'Sen to Chihiro' });
+
+        // Act
+        const withoutTimestamps = await movie.toRDF({ timestamps: false });
+        const withoutHistory = await turtleToQuads(await movie.toTurtle({ history: false }));
+
+        // Assert
+        expect(withoutTimestamps.some(({ predicate }) => predicate.value === CRDT_CREATED_AT)).toBe(false);
+        expect(withoutTimestamps.some(({ predicate }) => predicate.value === CRDT_DATE)).toBe(true);
+        expect(withoutHistory.some(({ predicate }) => predicate.value === CRDT_CREATED_AT)).toBe(true);
+        expect(withoutHistory.some(({ predicate }) => predicate.value === CRDT_DATE)).toBe(false);
+    });
+
+    it('omits model IDs while preserving links in JSON-LD exports', async () => {
+        const ExportedMovie = defineSchema(Movie, { fields: { sameAs: z.url() } });
+        bootModels({ ExportedMovie });
+
+        const movie = required(
+            await ExportedMovie.fromTurtle(`
+                @prefix schema: <https://schema.org/> .
+                <#it> a schema:Movie ; schema:name "Spirited Away" ; schema:sameAs <https://example.com/movie> .
+                <#watch> a schema:WatchAction ; schema:object <#it> ;
+                    schema:startTime "2020-01-01T00:00:00.000Z" .
+            `).create(),
+        );
+        const jsonld = await movie.toJsonLD({ ids: false, timestamps: false, history: false });
+        const graph = isJsonLDGraph(jsonld) ? jsonld['@graph'] : [];
+        const movieNode = required(graph.find((node) => Array.isArray(node['https://schema.org/name'])));
+
+        expect(graph).toHaveLength(2);
+        expect(movieNode['@id']).toMatch(/^_:/);
+        expect(movieNode['https://schema.org/sameAs']).toEqual([{ '@id': 'https://example.com/movie' }]);
+        expect(graph).toContainEqual(
+            expect.objectContaining({ 'https://schema.org/object': [{ '@id': movieNode['@id'] }] }),
+        );
+        expect(JSON.stringify(graph)).not.toContain(movie.url);
     });
 
     it('serializes to Turtle', async () => {

@@ -1,7 +1,7 @@
 import { RDFNamedNode, RDFQuad } from '@noeldemartin/solid-utils';
 import type { SolidDocument } from '@noeldemartin/solid-utils';
 import { tap, urlRoute, weakMemo } from '@noeldemartin/utils';
-import type { Quad, Term } from '@rdfjs/types';
+import type { BlankNode, Quad, Term } from '@rdfjs/types';
 import { RDF_TYPE } from 'soukai-bis/lib/internals/rdf';
 import { castFieldToRDF } from 'soukai-bis/models/concerns/translations';
 import { getFieldRDFProperties, getSchema } from 'soukai-bis/models/internals/model';
@@ -27,10 +27,21 @@ function serializeDocumentLinks(model: Model): Quad[] {
     return createDocumentLinkQuads(documentUrl, resourceUrl, getSchema(model.static()).rdfDocumentLinks);
 }
 
+function createExportBlankNode(index: number): BlankNode {
+    const value = `model${index}`;
+
+    return {
+        termType: 'BlankNode',
+        value,
+        equals: (other) => other?.termType === 'BlankNode' && other.value === value,
+    };
+}
+
 export const quadsSourceDocumentUrls = new WeakMap<Quad[], string>();
 
 export interface SerializeToRDFOptions {
     primaryModel?: Model;
+    blankNodeSubjects?: boolean;
 }
 
 export function createDocumentLinkQuads(documentUrl: string, resourceUrl: string, links: SchemaDocumentLinks): Quad[] {
@@ -106,14 +117,27 @@ export function getDocumentQuads(document: SolidDocument): Quad[] {
 }
 
 export function serializeToRDF(models: Model[], options: SerializeToRDFOptions = {}): Quad[] {
-    const statements: Quad[] = [];
+    const quads: Quad[] = [];
+    const blankNodesByModelUrl = new Map<string, BlankNode>();
+    const modelSubjects = models.map((model, index) => {
+        if (!options.blankNodeSubjects) {
+            return { model, subject: new RDFNamedNode(getModelSubjectUrl(model)) };
+        }
 
-    for (const model of models) {
+        const subject = createExportBlankNode(index);
+
+        if (model.url) {
+            blankNodesByModelUrl.set(model.url, subject);
+        }
+
+        return { model, subject };
+    });
+
+    for (const { model, subject } of modelSubjects) {
         const { fields, rdfClasses } = getSchema(model.static());
-        const subject = new RDFNamedNode(getModelSubjectUrl(model));
 
         for (const rdfClass of rdfClasses.classes) {
-            statements.push(new RDFQuad(subject, RDF_TYPE, rdfClass));
+            quads.push(new RDFQuad(subject, RDF_TYPE, rdfClass));
         }
 
         for (const field of Object.keys(model.getAttributes())) {
@@ -127,15 +151,18 @@ export function serializeToRDF(models: Model[], options: SerializeToRDFOptions =
 
             for (const predicate of getFieldRDFProperties(model.static(), field)) {
                 for (const object of objects) {
-                    statements.push(new RDFQuad(subject, predicate, object));
+                    const blankNode =
+                        object.termType === 'NamedNode' ? blankNodesByModelUrl.get(object.value) : undefined;
+
+                    quads.push(new RDFQuad(subject, predicate, blankNode ?? object));
                 }
             }
         }
     }
 
     if (options.primaryModel) {
-        statements.push(...serializeDocumentLinks(options.primaryModel));
+        quads.push(...serializeDocumentLinks(options.primaryModel));
     }
 
-    return statements;
+    return quads;
 }

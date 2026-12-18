@@ -105,6 +105,7 @@ import type TypeIndex from './interop/TypeIndex';
 import type { RDFClassesInput } from './matching/RDFClassesMatcher';
 import ModelBuilder from './ModelBuilder';
 import type { FindFromRDFOptions, FromJsonLDOptions, FromRDFOptions, FromTurtleOptions } from './ModelBuilder';
+import { getBootedModels } from './registry';
 import type HasManyRelation from './relations/HasManyRelation';
 import type HasOneRelation from './relations/HasOneRelation';
 import type Relation from './relations/Relation';
@@ -147,6 +148,15 @@ export interface BeforeSaveOptions extends MintUrlOptions {
 export interface DeleteModelsOptions {
     deletingUrls?: Set<string>;
     date?: Nullable<Date>;
+}
+
+export interface RDFExportOptions {
+    timestamps?: boolean;
+    history?: boolean;
+}
+
+export interface JsonLDExportOptions extends RDFExportOptions {
+    ids?: boolean;
 }
 
 export interface PerformDeleteOptions extends DeleteModelsOptions {
@@ -1287,18 +1297,18 @@ export default class Model<
         return serializeModel(this, options);
     }
 
-    public async toRDF(): Promise<Quad[]> {
-        await loadDocumentRelations(this);
-
-        return serializeToRDF(this.getDocumentModels());
+    public async toRDF(options: RDFExportOptions = {}): Promise<Quad[]> {
+        return this.exportRDF(options);
     }
 
-    public async toJsonLD(): Promise<JsonLD> {
-        return quadsToJsonLD(await this.toRDF());
+    public async toJsonLD(options: JsonLDExportOptions = {}): Promise<JsonLD> {
+        const quads = options.ids === false ? await this.exportRDF(options, true) : await this.toRDF(options);
+
+        return quadsToJsonLD(quads);
     }
 
-    public async toTurtle(): Promise<string> {
-        return quadsToTurtle(await this.toRDF());
+    public async toTurtle(options: RDFExportOptions = {}): Promise<string> {
+        return quadsToTurtle(await this.toRDF(options));
     }
 
     protected __get(property: string): unknown {
@@ -1848,6 +1858,26 @@ export default class Model<
         }
 
         return this;
+    }
+
+    private async exportRDF(options: RDFExportOptions, blankNodeSubjects = false): Promise<Quad[]> {
+        await loadDocumentRelations(this);
+
+        let models = this.getDocumentModels();
+
+        if (options.timestamps === false || options.history === false) {
+            const bootedModels = getBootedModels();
+            const timestampMetadataClass = options.timestamps === false ? bootedModels.get('Metadata') : undefined;
+            const historyOperationClass = options.history === false ? bootedModels.get('Operation') : undefined;
+
+            models = models.filter(
+                (model) =>
+                    !(timestampMetadataClass && model instanceof timestampMetadataClass) &&
+                    !(historyOperationClass && model instanceof historyOperationClass),
+            );
+        }
+
+        return serializeToRDF(models, { blankNodeSubjects });
     }
 
     private parseAttributes(values: Record<string, unknown>, options: ModelConstructorOptions): Attributes {
