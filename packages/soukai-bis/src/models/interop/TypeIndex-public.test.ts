@@ -73,6 +73,16 @@ describe('TypeIndex public', () => {
         `);
     });
 
+    it('rejects an extended profile in strict mode before making any requests', async () => {
+        user.primaryProfileUrl = 'https://alice.example/profile/card';
+        user.writableProfileUrl = 'https://alice.example/profile/extended';
+
+        await expect(TypeIndex.createPublic(user, { allowExtendedProfile: false })).rejects.toThrow(
+            'the primary WebID profile at https://alice.example/profile/card is not writable',
+        );
+        expect(FakeServer.getRequests()).toHaveLength(0);
+    });
+
     it('creates public type indexes on ACP servers', async () => {
         // Arrange
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {

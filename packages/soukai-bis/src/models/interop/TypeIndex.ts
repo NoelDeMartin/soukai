@@ -4,8 +4,9 @@ import {
     UnsupportedAuthorizationProtocol,
     findOrCreatePreferencesFile,
     linkFromDocument,
+    prepareWebIdProfileLink,
 } from '@noeldemartin/solid-utils';
-import type { CompleteSolidUserProfile } from '@noeldemartin/solid-utils';
+import type { CompleteSolidUserProfile, WebIdProfileLinkOptions } from '@noeldemartin/solid-utils';
 import { arrayFilter, arrayUnique, isInstanceOf, urlRoute } from '@noeldemartin/utils';
 import { requireRemoteEngine } from 'soukai-bis/engines/state';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
@@ -140,15 +141,17 @@ export default class TypeIndex extends Model {
     public static async createPublic<T extends TypeIndex>(
         this: ModelConstructor<T>,
         user: CompleteSolidUserProfile,
+        options: Pick<WebIdProfileLinkOptions, 'allowExtendedProfile'> = {},
     ): Promise<ModelWithUrl<T>> {
         if (!user.writableProfileUrl) {
             throw new SoukaiError("Can't create public type index without a writable profile document");
         }
 
         const fetch = requireRemoteEngine().requireFetch();
+        const linkTypeIndex = prepareWebIdProfileLink(user, 'solid:publicTypeIndex', { ...options, fetch });
         const url = await createTypeIndexDocument(user, 'public', fetch);
 
-        await linkFromDocument(user.writableProfileUrl, user.webId, 'solid:publicTypeIndex', url, { fetch });
+        await linkTypeIndex(url);
 
         user.publicTypeIndexUrls.push(url);
 
@@ -173,6 +176,7 @@ export default class TypeIndex extends Model {
     public static async createPrivate<T extends TypeIndex>(
         this: ModelConstructor<T>,
         user: CompleteSolidUserProfile,
+        options: Pick<WebIdProfileLinkOptions, 'allowExtendedProfile'> = {},
     ): Promise<ModelWithUrl<T>> {
         if (user.preferencesFileUrl && user.unauthorizedDocumentUrls.includes(user.preferencesFileUrl)) {
             throw new UnauthorizedPreferencesFile(
@@ -184,7 +188,7 @@ export default class TypeIndex extends Model {
 
         const fetch = requireRemoteEngine().requireFetch();
 
-        user.preferencesFileUrl = await findOrCreatePreferencesFile(user, { fetch });
+        user.preferencesFileUrl = await findOrCreatePreferencesFile(user, { ...options, fetch });
 
         const url = await createTypeIndexDocument(user, 'private', fetch);
 

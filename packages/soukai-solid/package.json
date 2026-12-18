@@ -23,7 +23,7 @@
         "test": "vp test"
     },
     "dependencies": {
-        "@noeldemartin/solid-utils": "catalog:",
+        "@noeldemartin/solid-utils": "0.6.1-next.a079a8783e4a4a7344cadcc438ce272403993a35",
         "@noeldemartin/utils": "catalog:",
         "@rdfjs/types": "catalog:"
     },

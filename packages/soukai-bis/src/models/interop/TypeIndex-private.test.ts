@@ -65,6 +65,16 @@ describe('TypeIndex private', () => {
         `);
     });
 
+    it('rejects creating preferences through an extended profile in strict mode', async () => {
+        user.primaryProfileUrl = profileUrl;
+        user.writableProfileUrl = 'https://alice.example/profile/extended';
+
+        await expect(TypeIndex.createPrivate(user, { allowExtendedProfile: false })).rejects.toThrow(
+            `the primary WebID profile at ${profileUrl} is not writable`,
+        );
+        expect(FakeServer.getRequests()).toHaveLength(0);
+    });
+
     it('creates private type indexes in existing preferences files', async () => {
         // Arrange
         const preferencesFileUrl = 'https://alice.example/settings/prefs.ttl';
@@ -75,7 +85,7 @@ describe('TypeIndex private', () => {
         FakeServer.respond(preferencesFileUrl, FakeResponse.success());
 
         // Act
-        await TypeIndex.createPrivate(user);
+        await TypeIndex.createPrivate(user, { allowExtendedProfile: false });
 
         // Assert
         expect(FakeServer.getRequests('PATCH', profileUrl)).toHaveLength(0);
