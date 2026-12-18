@@ -16,6 +16,7 @@ Write this page. Some breaking changes to cover:
 - Models no longer have their own engines, so `Model.setEngine()`, `withEngine()`, and `withCollection()` have been removed. Instead, there is a single global engine configured with `setEngine()`, and you can use `runWithEngine()` to run some code using a different one.
 - The `ProxyEngine` has also been removed, as well as the `ClosesConnections` interface.
 - The `SolidEngine` no longer caches documents, so the `cachesDocuments` and `persistentCache` options have been removed along with the `DocumentsCache` util. Its only options now are `fetch` and `concurrency`.
+- The `$overwrite` engine update operator and `SolidClient.overwriteDocument()` have been removed. For direct Solid document edits, use `updateSolidDocument()` with a `SparqlUpdate` from `@noeldemartin/solid-utils` to delete existing triples and insert their replacements. For model changes, use the model's `save()` or `delete()` methods.
 - The `SolidEngine` listeners (`onDocumentCreated`, `onDocumentRead`, `onDocumentUpdated`, and `onDocumentDeleted`) have been removed. Use [model events](../advanced/observability.md) instead.
 - Experimental ActivityPods support has been removed, along with `setExperimentalFlags()`.
 - The webpack helpers have been removed; only the Vite helpers `getModelsFromViteGlob()` and `bootModelsFromViteGlob()` are available (with `bootModelsFromViteGlob()` now accepting an options object as its second argument instead of an `ignoreSuffixes` array).
@@ -45,7 +46,6 @@ Write this page. Some breaking changes to cover:
 :::
 
 ::: warning TODO (Functionality not yet migrated / to look into)
-- Document overwrite (`$overwrite` / `overwriteDocument()`) support in `Engine` / `SolidEngine`.
 - Serialization options (`ids`, `timestamps`, `history`) in `toJsonLD()` and `toTurtle()`.
 - Exposing WAC ACL URL metadata (`aclUrl`, `effectiveACLUrl`, `isDocumentACL()`) in `ModelPermissions`.
 - Core model fields and capabilities:
