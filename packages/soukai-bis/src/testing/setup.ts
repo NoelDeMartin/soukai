@@ -1,17 +1,9 @@
-import 'soukai-bis/patch-zod';
-import 'fake-indexeddb/auto';
-import { installVitestSolidMatchers } from '@noeldemartin/solid-utils/vitest';
-import { FakeServer } from '@noeldemartin/testing';
-import { invade, silenced } from '@noeldemartin/utils';
-import { ComputedAttribute, bootCoreModels, bootModels, setAsyncContextManager, setRDFPrefixAliases } from 'soukai-bis';
+import 'soukai-bis/setup-vitest';
+import { ComputedAttribute, bootModels } from 'soukai-bis';
 import CascadingMovie from 'soukai-bis/jobs/sync/testing/stubs/CascadingMovie';
 import Franchise from 'soukai-bis/jobs/sync/testing/stubs/Franchise';
 import RatedMovie from 'soukai-bis/jobs/sync/testing/stubs/RatedMovie';
-import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
-import ComputedAttributesCache from 'soukai-bis/models/computed-attributes/ComputedAttributesCache';
 import MigratingTask from 'soukai-bis/models/concerns/testing/stubs/MigratingTask';
-import { resetModelListeners } from 'soukai-bis/models/events';
-import { forgetAuthorizationProtocols } from 'soukai-bis/models/internals/permissions';
 import MultiClassTask from 'soukai-bis/models/interop/testing/stubs/MultiClassTask';
 import Gallery from 'soukai-bis/models/ldp/testing/stubs/Gallery';
 import Blogger from 'soukai-bis/models/relations/testing/stubs/Blogger';
@@ -26,7 +18,6 @@ import ScheduledReminder from 'soukai-bis/models/relations/testing/stubs/Schedul
 import UrgentInvitation from 'soukai-bis/models/relations/testing/stubs/UrgentInvitation';
 import TodoWithHooks from 'soukai-bis/models/testing/stubs/TodoWithHooks';
 import TranslatableMovie from 'soukai-bis/models/testing/stubs/TranslatableMovie';
-import Sync from 'soukai-bis/sync/Sync';
 import Animal from 'soukai-bis/testing/stubs/Animal';
 import Episode from 'soukai-bis/testing/stubs/Episode';
 import EpisodeWithTombstone from 'soukai-bis/testing/stubs/EpisodeWithTombstone';
@@ -65,28 +56,12 @@ import WatchAction from 'soukai-bis/testing/stubs/WatchAction';
 import { resetTestingEngines } from 'soukai-bis/testing/utils/engines';
 import { beforeEach, vi } from 'vite-plus/test';
 
-installVitestSolidMatchers();
-
-beforeEach(async () => {
+beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.restoreAllMocks();
-    vi.resetAllMocks();
-    vi.unstubAllGlobals();
 
-    resetSync();
-    FakeServer.reset();
-    SoukaiIndexedDB.reset();
-    ComputedAttributesCache.reset();
-    ComputedAttribute.reset();
     ComputedAttribute.disableLoadingRelations();
 
-    resetModelListeners();
     resetTestingEngines();
-    setRDFPrefixAliases({});
-    forgetAuthorizationProtocols();
-    setAsyncContextManager(undefined);
-
-    bootCoreModels({ reset: true });
     bootModels(
         {
             Animal,
@@ -145,18 +120,4 @@ beforeEach(async () => {
         },
         { reset: true },
     );
-
-    await SoukaiIndexedDB.clear();
 });
-
-function resetSync(): void {
-    const sync = invade(Sync.requireInstance(), ['cleanup']);
-
-    // Not awaited, so that a session stuck in a previous test can't block the next one.
-    if (sync.session) {
-        void silenced(sync.session.disconnect());
-    }
-
-    sync.cleanup();
-    Sync.reset();
-}

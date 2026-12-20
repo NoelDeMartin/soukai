@@ -13,7 +13,6 @@ describe('LocalStorageEngine', () => {
     beforeEach(() => {
         bootModels({ User });
 
-        FakeLocalStorage.reset();
         FakeLocalStorage.patchGlobal();
 
         engine = new LocalStorageEngine((prefix = faker.random.word()));

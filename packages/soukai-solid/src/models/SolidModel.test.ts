@@ -68,7 +68,6 @@ describe('SolidModel', () => {
     });
 
     beforeEach(() => {
-        FakeSolidEngine.reset();
         FakeSolidEngine.use();
     });
 

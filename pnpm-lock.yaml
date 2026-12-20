@@ -200,10 +200,10 @@ catalogs:
       version: 0.4.0-next.2e40ae3fd460e91f231c8b77d0614f3dad972f6a
     '@noeldemartin/solid-utils':
       specifier: next
-      version: 0.6.1-next.0e84040dc372cc0ca55054a1acec0e6d28e9ba8d
+      version: 0.6.1-next.a57c6e59cfb4ba9d9782a09556ec929a525cd31e
     '@noeldemartin/testing':
       specifier: next
-      version: 0.0.0-next.c664d2ead6b53730e97ca6fe23e5c479b4fc0312
+      version: 0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2
     '@noeldemartin/utils':
       specifier: next
       version: 0.8.0-next.218932f27954960aed9a7f15526771ce9406c194
@@ -243,7 +243,7 @@ importers:
         version: 0.4.0-next.2e40ae3fd460e91f231c8b77d0614f3dad972f6a
       '@noeldemartin/testing':
         specifier: 'catalog:'
-        version: 0.0.0-next.c664d2ead6b53730e97ca6fe23e5c479b4fc0312(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
+        version: 0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
         version: 0.8.0-next.218932f27954960aed9a7f15526771ce9406c194(vue@3.5.48(typescript@6.0.3))
@@ -328,7 +328,7 @@ importers:
     dependencies:
       '@noeldemartin/solid-utils':
         specifier: 'catalog:'
-        version: 0.6.1-next.0e84040dc372cc0ca55054a1acec0e6d28e9ba8d(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
+        version: 0.6.1-next.a57c6e59cfb4ba9d9782a09556ec929a525cd31e(@noeldemartin/testing@0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3)))(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
         version: 0.8.0-next.218932f27954960aed9a7f15526771ce9406c194(vue@3.5.48(typescript@6.0.3))
@@ -350,7 +350,7 @@ importers:
         version: 0.4.0-next.2e40ae3fd460e91f231c8b77d0614f3dad972f6a
       '@noeldemartin/testing':
         specifier: 'catalog:'
-        version: 0.0.0-next.c664d2ead6b53730e97ca6fe23e5c479b4fc0312(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
+        version: 0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       fake-indexeddb:
         specifier: 'catalog:'
         version: 6.2.9
@@ -905,14 +905,6 @@ packages:
     resolution: {integrity: sha512-CrAoNE/cHbL/mQg3vRwjuSGtSuCIqgdrHs3kejBJH6eSW9F8CxiZBecmrUNP4+2bv4JG8Gcop5pzK3hKYPE3fA==}
     hasBin: true
 
-  '@noeldemartin/solid-utils@0.6.1-next.0e84040dc372cc0ca55054a1acec0e6d28e9ba8d':
-    resolution: {integrity: sha512-9681MKAvHT468epwUOMo9qHafaU7h7JMzDKto6SgR/d2vnqfpEtE0fGEdpPBIop6H73H0NrQEuU+2AduwjZHhg==}
-    peerDependencies:
-      vitest: 5.1.2
-    peerDependenciesMeta:
-      vitest:
-        optional: true
-
   '@noeldemartin/solid-utils@0.6.1-next.a079a8783e4a4a7344cadcc438ce272403993a35':
     resolution: {integrity: sha512-lVAvaWJA9N/V9jhg04TE3zz3XKyV1AEygyXDbm9tSu7d9PbcbE/q2f6+fJZxO0jUTCIMD5WJhfbKPrDk2Vu47A==}
     peerDependencies:
@@ -921,8 +913,19 @@ packages:
       vitest:
         optional: true
 
-  '@noeldemartin/testing@0.0.0-next.c664d2ead6b53730e97ca6fe23e5c479b4fc0312':
-    resolution: {integrity: sha512-X4fijFwvF1TPNIn6XjL1OjQMH62GemzBimtrSvpzx517m1BBO8E49+XONLZJTEv5YUEf/PdOSnQXzD544UIVUQ==}
+  '@noeldemartin/solid-utils@0.6.1-next.a57c6e59cfb4ba9d9782a09556ec929a525cd31e':
+    resolution: {integrity: sha512-3rWHZtT8bxpEI9A45TvGni1bYTvcLZVpuDa/Stc1tIBeWuuL07/q/zfwdZ1ujqiH/Kt231TxudKyR086L1w4og==}
+    peerDependencies:
+      '@noeldemartin/testing': '*'
+      vitest: 5.1.2
+    peerDependenciesMeta:
+      '@noeldemartin/testing':
+        optional: true
+      vitest:
+        optional: true
+
+  '@noeldemartin/testing@0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2':
+    resolution: {integrity: sha512-9tFy7G3uwVAJEkZjbyPz8+jg3mvUFtXrASanNuYC0voaEXkd3/nK0PpMZDZ4Wm3J1xPaEXNVLkphDbAf7X/6rw==}
     peerDependencies:
       vitest: 5.1.2
 
@@ -3114,8 +3117,8 @@ packages:
     resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
 
-  tinyexec@1.5.1:
-    resolution: {integrity: sha512-ncVVchJeBcLMSNzA59tp8kx2Z6KYoQxMexzwWxBAA5NctPBN2iJxAlfRAgIGAnnTCevY3MPO0MA2aPE070LYfw==}
+  tinyexec@1.6.0:
+    resolution: {integrity: sha512-0NVlXz0MHQ2c6UkCEgasj3w0M8hMj3KBF1Gy35yH0yJtOowfcoRj3pei9jZYJz5a4Z4MMLL/S7/5d2Tg0fX4Cw==}
     engines: {node: '>=18'}
 
   tinyglobby@0.2.17:
@@ -3524,7 +3527,7 @@ snapshots:
   '@antfu/install-pkg@2.1.0':
     dependencies:
       package-manager-detector: 1.10.0
-      tinyexec: 1.5.1
+      tinyexec: 1.6.0
 
   '@arethetypeswrong/core@0.18.5':
     dependencies:
@@ -3875,18 +3878,6 @@ snapshots:
 
   '@noeldemartin/scripts@0.4.0-next.2e40ae3fd460e91f231c8b77d0614f3dad972f6a': {}
 
-  '@noeldemartin/solid-utils@0.6.1-next.0e84040dc372cc0ca55054a1acec0e6d28e9ba8d(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
-    dependencies:
-      '@noeldemartin/utils': 0.8.0-next.218932f27954960aed9a7f15526771ce9406c194(vue@3.5.48(typescript@6.0.3))
-      '@rdfjs/types': 2.0.1
-      jsonld: 9.0.0
-      n3: 1.26.0
-      rdf-canonize: 5.0.0
-    optionalDependencies:
-      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))
-    transitivePeerDependencies:
-      - vue
-
   '@noeldemartin/solid-utils@0.6.1-next.a079a8783e4a4a7344cadcc438ce272403993a35(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@noeldemartin/utils': 0.8.0-next.218932f27954960aed9a7f15526771ce9406c194(vue@3.5.48(typescript@6.0.3))
@@ -3899,7 +3890,20 @@ snapshots:
     transitivePeerDependencies:
       - vue
 
-  '@noeldemartin/testing@0.0.0-next.c664d2ead6b53730e97ca6fe23e5c479b4fc0312(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
+  '@noeldemartin/solid-utils@0.6.1-next.a57c6e59cfb4ba9d9782a09556ec929a525cd31e(@noeldemartin/testing@0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3)))(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
+    dependencies:
+      '@noeldemartin/utils': 0.8.0-next.218932f27954960aed9a7f15526771ce9406c194(vue@3.5.48(typescript@6.0.3))
+      '@rdfjs/types': 2.0.1
+      jsonld: 9.0.0
+      n3: 1.26.0
+      rdf-canonize: 5.0.0
+    optionalDependencies:
+      '@noeldemartin/testing': 0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
+      vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))
+    transitivePeerDependencies:
+      - vue
+
+  '@noeldemartin/testing@0.0.0-next.32d93e422fb23d23e341722ecc6e81fda48184c2(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@noeldemartin/faker': 7.6.0
       '@noeldemartin/utils': 0.8.0-next.218932f27954960aed9a7f15526771ce9406c194(vue@3.5.48(typescript@6.0.3))
@@ -4098,7 +4102,7 @@ snapshots:
 
   '@publint/pack@0.1.7':
     dependencies:
-      tinyexec: 1.5.1
+      tinyexec: 1.6.0
 
   '@puppeteer/browsers@3.3.0':
     dependencies:
@@ -5844,7 +5848,7 @@ snapshots:
 
   tinybench@6.2.5: {}
 
-  tinyexec@1.5.1: {}
+  tinyexec@1.6.0: {}
 
   tinyglobby@0.2.17:
     dependencies:
@@ -6133,7 +6137,7 @@ snapshots:
       picomatch: 4.0.7
       std-env: 4.3.0
       tinybench: 6.2.5
-      tinyexec: 1.5.1
+      tinyexec: 1.6.0
       tinyglobby: 0.2.17
       vite: '@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1)'
       why-is-node-running: 3.2.1

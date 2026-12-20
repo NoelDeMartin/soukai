@@ -9,6 +9,7 @@ export default defineConfig({
         entry: {
             index: 'src/index.ts',
             'patch-zod': 'src/patch-zod.ts',
+            'setup-vitest': 'src/setup-vitest.ts',
         },
     },
     resolve: {

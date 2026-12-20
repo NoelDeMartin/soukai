@@ -1,10 +1,8 @@
 import 'fake-indexeddb/auto';
+import '@noeldemartin/testing/setup-vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, vi } from 'vite-plus/test';
+import { beforeEach } from 'vite-plus/test';
 
 beforeEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-
     globalThis.indexedDB = new IDBFactory();
 });
