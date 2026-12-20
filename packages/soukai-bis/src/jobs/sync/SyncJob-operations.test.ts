@@ -6,7 +6,7 @@ import TypeRegistration from 'soukai-bis/models/interop/TypeRegistration';
 import User from 'soukai-bis/testing/stubs/User';
 import WatchAction from 'soukai-bis/testing/stubs/WatchAction';
 import { containerTurtle } from 'soukai-bis/testing/utils/rdf';
-import { beforeEach, describe, expect, it } from 'vite-plus/test';
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 
 import SyncJob from './SyncJob';
 import { createUnsyncedDocument, setupSyncTest, syncFixture } from './testing/helpers';
@@ -132,6 +132,7 @@ describe('SyncJob operations', () => {
 
     it('stops merging when remote documents keep being modified concurrently', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const storageUrl = config.userProfile.storageUrls[0];
         const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
         const documentUrl = fakeDocumentUrl({ containerUrl });
@@ -163,6 +164,8 @@ describe('SyncJob operations', () => {
 
         expect(patchRequests).toHaveLength(3);
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).not.toBeNull();
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(`Failed syncing document ${documentUrl}`, expect.any(Error));
     });
 
     it('syncs remote and local operations', async () => {

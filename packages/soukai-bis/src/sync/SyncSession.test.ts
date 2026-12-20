@@ -194,6 +194,8 @@ describe('SyncSession', () => {
 
     it('clears failed documents and files when syncing again', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
         fakeAllSyncFailures();
 
         await connect();
@@ -206,10 +208,17 @@ describe('SyncSession', () => {
 
         // Assert
         expect(state).toMatchObject(emptySyncFailures());
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith('Failed syncing document https://alice.example/posts/1', expect.any(Error));
+        expect(warn).toHaveBeenCalledWith(
+            'Failed syncing file https://alice.example/posts/image.png',
+            expect.any(Error),
+        );
     });
 
     it('clears failed documents and files between jobs', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         let runs = 0;
 
         fakeSyncJob({
@@ -244,10 +253,15 @@ describe('SyncSession', () => {
         // Assert
         expect(runs).toBe(2);
         expect(state).toMatchObject(emptySyncFailures());
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith('Failed syncing document https://alice.example/posts/1', expect.any(Error));
+        expect(warn).toHaveBeenCalledWith('Failed syncing file https://alice.example/posts/1.png', expect.any(Error));
     });
 
     it('clears failed documents and files when disconnecting', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
         fakeAllSyncFailures();
 
         await connect();
@@ -260,6 +274,12 @@ describe('SyncSession', () => {
         expect(state).toMatchObject(emptySyncFailures());
         expect(session.failedDocuments).toEqual({});
         expect(session.failedFiles).toEqual({});
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith('Failed syncing document https://alice.example/posts/1', expect.any(Error));
+        expect(warn).toHaveBeenCalledWith(
+            'Failed syncing file https://alice.example/posts/image.png',
+            expect.any(Error),
+        );
     });
 
     it('completes the setup once the first sync succeeds', async () => {
@@ -694,6 +714,7 @@ describe('SyncSession', () => {
 
     it('includes registration error and SyncFailuresError in onSyncCompleted', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const docError = new Error('Doc failed');
         const fileError = new Error('File failed');
         const onSyncCompleted = vi.fn();
@@ -721,6 +742,9 @@ describe('SyncSession', () => {
         expect(event.failures.message).toContain('https://alice.example/posts/1');
         expect(event.failures.message).toContain('https://alice.example/posts/1.png');
         expect(event.failures.cause).toBeInstanceOf(AggregateError);
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith('Failed syncing document https://alice.example/posts/1', docError);
+        expect(warn).toHaveBeenCalledWith('Failed syncing file https://alice.example/posts/1.png', fileError);
     });
 
     it('notifies updated documents', async () => {

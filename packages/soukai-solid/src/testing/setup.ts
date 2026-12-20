@@ -8,6 +8,7 @@ import { beforeEach, vi } from 'vite-plus/test';
 installVitestSolidMatchers();
 beforeEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     FakeServer.reset();
     FakeSolidEngine.reset();
 

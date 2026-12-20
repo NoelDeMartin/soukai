@@ -5,7 +5,6 @@ import SolidEngine from './SolidEngine';
 
 describe('SolidEngine rate limiting', () => {
     beforeEach(() => {
-        vi.restoreAllMocks();
         vi.useFakeTimers();
     });
 

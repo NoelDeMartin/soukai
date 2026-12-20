@@ -792,6 +792,7 @@ describe('SyncJob', () => {
 
     it('tolerates some errors', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const storageUrl = config.userProfile.storageUrls[0];
         const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
         const document1Url = fakeDocumentUrl({ containerUrl });
@@ -831,6 +832,8 @@ describe('SyncJob', () => {
         expect(result.syncedDocumentUrls.has(document3Url)).toBe(true);
         expect(result.failedDocuments.has(document1Url)).toBe(true);
         expect(result.failedDocuments.size).toBe(1);
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(`Failed syncing document ${document1Url}`, expect.any(Error));
     });
 
     it('reports failed documents', async () => {
@@ -952,6 +955,7 @@ describe('SyncJob', () => {
 
     it('fails after too many errors even if listeners throw', async () => {
         // Arrange
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
         const storageUrl = config.userProfile.storageUrls[0];
         const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
         const failingDocumentUrls = [fakeDocumentUrl({ containerUrl }), fakeDocumentUrl({ containerUrl })];
@@ -985,6 +989,15 @@ describe('SyncJob', () => {
         // Assert
         expect(syncError).toBeInstanceOf(JobFailedError);
         expect(job.failedDocuments.size).toBe(2);
+        expect(error).toHaveBeenCalledTimes(2);
+        expect(error).toHaveBeenCalledWith(
+            `Failed notifying document sync error for ${failingDocumentUrls[0]}`,
+            expect.objectContaining({ message: 'Listener failed' }),
+        );
+        expect(error).toHaveBeenCalledWith(
+            `Failed notifying document sync error for ${failingDocumentUrls[1]}`,
+            expect.objectContaining({ message: 'Listener failed' }),
+        );
     });
 
     it('reports failed documents before being cancelled', async () => {
@@ -1042,6 +1055,10 @@ describe('SyncJob', () => {
         let cancelled = Promise.resolve();
 
         for (const documentUrl of documentUrls) {
+            FakeServer.respondWith(documentUrl, (request) =>
+                request.method === 'GET' ? FakeResponse.notFound() : FakeResponse.success(),
+            );
+
             await createUnsyncedDocument(
                 localEngine,
                 documentUrl,
@@ -1189,8 +1206,8 @@ describe('SyncJob', () => {
                 <#it> a ical:Vtodo ; ical:summary "Learn Solid" .
             `,
         );
-        FakeServer.respond(localDocumentUrl, FakeResponse.notFound());
-        FakeServer.respond(localDocumentUrl, FakeResponse.success());
+        FakeServer.respondOnce(localDocumentUrl, FakeResponse.notFound());
+        FakeServer.respondOnce(localDocumentUrl, FakeResponse.success());
 
         await createUnsyncedDocument(
             localEngine,

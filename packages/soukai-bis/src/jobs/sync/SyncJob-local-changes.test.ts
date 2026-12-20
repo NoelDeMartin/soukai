@@ -203,6 +203,8 @@ describe('SyncJob local changes', () => {
 
     it('keeps local changes when pushes fail', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
         FakeServer.respondOnce(containerUrl, containerTurtle([]));
         FakeServer.respondOnce(documentUrl, FakeResponse.notFound());
         FakeServer.respondOnce(documentUrl, FakeResponse.internalServerError());
@@ -220,6 +222,8 @@ describe('SyncJob local changes', () => {
         const localChanges = await localEngine.getDocumentLocalChanges(documentUrl);
 
         expect(localChanges?.resources[`${documentUrl}#it`]).toEqual({ createdAt: expect.any(Date) });
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(`Failed syncing document ${documentUrl}`, expect.any(Error));
     });
 
     it('pulls up to date documents with local changes', async () => {
@@ -367,6 +371,7 @@ describe('SyncJob local changes', () => {
 
     it('keeps local deletions when pushing tombstones fails', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const remoteDocument = syncFixture('movie-watched.ttl', { documentUrl });
 
         FakeServer.respondOnce(containerUrl, containerTurtle([documentUrl]));
@@ -387,6 +392,8 @@ describe('SyncJob local changes', () => {
         expect(await localEngine.getDocumentLocalChanges(documentUrl)).toEqual({
             resources: { [`${documentUrl}#action`]: { deletedAt: expect.any(Date) } },
         });
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(`Failed syncing document ${documentUrl}`, expect.any(Error));
     });
 
     it('pulls remote tombstones without copying them', async () => {

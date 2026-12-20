@@ -2,6 +2,7 @@ import 'soukai-bis/patch-zod';
 import 'fake-indexeddb/auto';
 import { installVitestSolidMatchers } from '@noeldemartin/solid-utils/vitest';
 import { FakeServer } from '@noeldemartin/testing';
+import { invade, silenced } from '@noeldemartin/utils';
 import { ComputedAttribute, bootCoreModels, bootModels, setAsyncContextManager, setRDFPrefixAliases } from 'soukai-bis';
 import CascadingMovie from 'soukai-bis/jobs/sync/testing/stubs/CascadingMovie';
 import Franchise from 'soukai-bis/jobs/sync/testing/stubs/Franchise';
@@ -68,10 +69,11 @@ installVitestSolidMatchers();
 
 beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
+    vi.restoreAllMocks();
     vi.resetAllMocks();
     vi.unstubAllGlobals();
 
-    Sync.reset();
+    resetSync();
     FakeServer.reset();
     SoukaiIndexedDB.reset();
     ComputedAttributesCache.reset();
@@ -146,3 +148,15 @@ beforeEach(async () => {
 
     await SoukaiIndexedDB.clear();
 });
+
+function resetSync(): void {
+    const sync = invade(Sync.requireInstance(), ['cleanup']);
+
+    // Not awaited, so that a session stuck in a previous test can't block the next one.
+    if (sync.session) {
+        void silenced(sync.session.disconnect());
+    }
+
+    sync.cleanup();
+    Sync.reset();
+}

@@ -170,6 +170,7 @@ describe('SyncJob files', () => {
 
     it('pulls container files again after failing to process them', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const storageUrl = config.userProfile.storageUrls[0];
         const registeredContainerUrl = fakeContainerUrl({ baseUrl: storageUrl });
         const nestedContainerUrl = fakeContainerUrl({ baseUrl: registeredContainerUrl });
@@ -220,6 +221,11 @@ describe('SyncJob files', () => {
 
         // Assert
         expect(await localEngine.getLocalFile(imageUrl)).toMatchObject({ url: imageUrl, mimeType: 'image/jpeg' });
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(
+            `Failed syncing file ${imageUrl}`,
+            expect.objectContaining({ message: 'Interrupted' }),
+        );
     });
 
     it('skips files rules when nothing changed', async () => {
@@ -569,6 +575,7 @@ describe('SyncJob files', () => {
 
     it('retries failed downloads of files referenced in document fields', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const storageUrl = config.userProfile.storageUrls[0];
         const containerUrl = fakeContainerUrl({ baseUrl: storageUrl });
         const documentUrl = fakeDocumentUrl({ containerUrl });
@@ -605,6 +612,8 @@ describe('SyncJob files', () => {
 
         // Assert
         expect(await (await localEngine.readFile(imageUrl)).text()).toEqual('image');
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(`Failed syncing file ${imageUrl}`, expect.any(Error));
     });
 
     it('pushes local files referenced in document fields', async () => {

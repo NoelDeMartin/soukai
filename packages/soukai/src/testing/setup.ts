@@ -4,6 +4,7 @@ import { beforeEach, vi } from 'vite-plus/test';
 
 beforeEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
 
     globalThis.indexedDB = new IDBFactory();
 });

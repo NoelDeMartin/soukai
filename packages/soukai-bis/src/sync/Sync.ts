@@ -193,11 +193,7 @@ export class SyncService {
 
         persistedState.sources.forEach((source) => assertSyncSourceModelsBooted(source));
 
-        this.stopListeningLocalChanges?.();
-        this.stopListeningLocalChanges = null;
-        this.localChangesEngine = null;
-        this.stopListeningBootedModels?.();
-        this.stopListeningBootedModels = null;
+        this.cleanup();
 
         this._storageProvider = config.storageProvider;
         this._models = config.models ? [...config.models] : getSyncApplicationModels();
@@ -629,6 +625,14 @@ export class SyncService {
         return this._storageProvider ?? fail(SoukaiError, "Sync hasn't been booted, call boot() first");
     }
 
+    private cleanup(): void {
+        this.stopListeningLocalChanges?.();
+        this.stopListeningLocalChanges = null;
+        this.localChangesEngine = null;
+        this.stopListeningBootedModels?.();
+        this.stopListeningBootedModels = null;
+    }
+
     private async emit<TEvent extends keyof SyncListener>(
         event: TEvent,
         ...payload: ListenerPayload<SyncListener, TEvent>
@@ -643,6 +647,4 @@ export class SyncService {
     }
 }
 
-const Sync = facade(SyncService);
-
-export default Sync;
+export default facade(SyncService);

@@ -93,6 +93,7 @@ describe('SyncSession setup', () => {
 
     it('tracks local changes once setup is completed', async () => {
         // Arrange
+        fakeSyncJob();
         await Post.create({ title: 'Offline' });
         await connect({
             findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
@@ -111,6 +112,7 @@ describe('SyncSession setup', () => {
 
     it('migrates local models created without tracking local changes', async () => {
         // Arrange
+        fakeSyncJob();
         await Post.create({ title: 'Offline' });
         await connect({
             findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
@@ -337,6 +339,7 @@ describe('SyncSession setup', () => {
 
     it('migrates local models to the registration path when they are not registered', async () => {
         // Arrange
+        fakeSyncJob();
         trackLocalChanges(Post);
         await Post.create({ title: 'Offline' });
         await connect({

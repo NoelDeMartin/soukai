@@ -126,8 +126,7 @@ describe('LocalStorageSyncStorageProvider', () => {
 
     it('ignores sources with unexpected shapes', () => {
         // Arrange
-        vi.spyOn(console, 'warn').mockImplementation(() => {});
-
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const provider = new LocalStorageSyncStorageProvider();
 
         // Act
@@ -142,6 +141,8 @@ describe('LocalStorageSyncStorageProvider', () => {
         // Assert
         expect(objectSources).toEqual([]);
         expect(nullSources).toEqual([]);
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith('Ignoring source undefined', expect.any(Error));
     });
 
     it('ignores sources with models that are not booted', () => {
@@ -161,6 +162,7 @@ describe('LocalStorageSyncStorageProvider', () => {
         // Assert
         expect(sources).toEqual([{ containerUrl: 'https://bob.example/posts/', models: [Post] }]);
         expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith('Ignoring source https://bob.example/other/', expect.any(Error));
     });
 
     it('boots sync', async () => {

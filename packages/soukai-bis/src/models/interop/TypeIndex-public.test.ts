@@ -105,8 +105,7 @@ describe('TypeIndex public', () => {
         expect(typeIndex.url).toEqual(typeIndexUrl);
         expect(user.publicTypeIndexUrls).toEqual([typeIndexUrl]);
         expect(warn).toHaveBeenCalledOnce();
-
-        warn.mockRestore();
+        expect(warn).toHaveBeenCalledWith(`Public type index at ${typeIndexUrl} could not be made public (ACP)`);
     });
 
     function respondWithTypeIndex(aclLink: string): void {

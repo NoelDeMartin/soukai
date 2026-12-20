@@ -318,6 +318,7 @@ describe('SolidModel', () => {
 
     it('removes duplicated array values', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const url = fakeResourceUrl();
         const name = faker.random.word();
         const movie = new Movie({
@@ -334,6 +335,10 @@ describe('SolidModel', () => {
 
         expect(movie.externalUrls).toEqual(['https://example.com', 'https://example.org']);
         expect(document['@graph'][0]?.sameAs).toHaveLength(2);
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(
+            'An array field had duplicate values, this is not supported in Solid models.',
+        );
     });
 
     it('uses latest operation date on save', async () => {

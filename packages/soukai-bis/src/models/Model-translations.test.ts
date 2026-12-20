@@ -350,13 +350,14 @@ describe('Model translations', () => {
     it('throws when multiple literals share the same language tag', async () => {
         // Arrange
         const url = await createMovieDocument([new RDFLiteral('Title A', 'en'), new RDFLiteral('Title B', 'en')]);
-
-        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
         // Act & Assert
         await expect(TranslatableMovie.findOrFail(url)).rejects.toThrow(
             'Cannot cast multiple objects to a single value',
         );
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith('Multiple objects found for single value', expect.anything());
     });
 
     it('records language tags and translations in CRDT history and snapshots', async () => {

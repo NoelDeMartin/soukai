@@ -382,6 +382,7 @@ describe('SyncJob sources', () => {
 
     it('aborts when external errors reach maxExternalErrors', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const firstContainerUrl = 'https://broken-pod.com/movies/';
         const secondContainerUrl = 'https://other-broken-pod.com/movies/';
 
@@ -402,6 +403,9 @@ describe('SyncJob sources', () => {
 
         // Act & Assert
         await expect(job.process()).rejects.toThrow('Too many external errors during sync (2).');
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalledWith(`Failed syncing external document ${firstContainerUrl}`, expect.any(Error));
+        expect(warn).toHaveBeenCalledWith(`Failed syncing external document ${secondContainerUrl}`, expect.any(Error));
     });
 
     it('counts own and external errors separately', async () => {
@@ -432,6 +436,7 @@ describe('SyncJob sources', () => {
 
     it('counts errors of sources in the user storage towards maxErrors', async () => {
         // Arrange
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const containerUrl = fakeContainerUrl({ baseUrl: config.userProfile.storageUrls[0] });
 
         FakeServer.respond(containerUrl, FakeResponse.internalServerError());
@@ -447,6 +452,8 @@ describe('SyncJob sources', () => {
 
         // Act & Assert
         await expect(job.process()).rejects.toThrow('Too many errors during sync (1).');
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn).toHaveBeenCalledWith(`Failed syncing document ${containerUrl}`, expect.any(Error));
     });
 
     it('treats registered containers in other storages as external', async () => {
