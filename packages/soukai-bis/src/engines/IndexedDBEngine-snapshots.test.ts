@@ -1,6 +1,7 @@
 import { expandIRI } from '@noeldemartin/solid-utils';
 import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
 import { openDB } from 'idb';
+import SoukaiIndexedDB from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import { getNamespace } from 'soukai-bis/lib/namespace';
 import SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
 import { describe, expect, it } from 'vite-plus/test';
@@ -113,6 +114,46 @@ describe('IndexedDBEngine snapshots', () => {
             missingDocumentUrls: [documentUrl],
         });
         expect(await engine.readDocument(documentUrl)).toBeTruthy();
+    });
+
+    it('prunes orphaned model snapshots with stale schema hashes', async () => {
+        // Arrange
+        const engine = new IndexedDBEngine();
+        const containerUrl = fakeContainerUrl();
+        const childContainerUrl = fakeContainerUrl({ baseUrl: containerUrl });
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const childDocumentUrl = fakeDocumentUrl({ containerUrl: childContainerUrl });
+
+        await engine.createDocument(documentUrl, { '@id': `${documentUrl}#it`, [expandIRI('foaf:name')]: 'Alice' });
+        await engine.createDocument(childDocumentUrl, {
+            '@id': `${childDocumentUrl}#it`,
+            [expandIRI('foaf:name')]: 'Bob',
+        });
+
+        const document = await engine.readDocument(documentUrl);
+        const childDocument = await engine.readDocument(childDocumentUrl);
+
+        await engine.writeSnapshots('models:Movie:old1', [
+            { document, data: 'old-movie-1' },
+            { document: childDocument, data: 'old-child-movie-1' },
+        ]);
+        await engine.writeSnapshots('models:Movie:old2', [{ document, data: 'old-movie-2' }]);
+        await engine.writeSnapshots('models:Movie:current', [{ document, data: 'current-movie' }]);
+        await engine.writeSnapshots('models:Show:v1', [{ document, data: 'show' }]);
+        await engine.writeSnapshots('models:MovieList:v1', [{ document, data: 'movie-list' }]);
+
+        // Act
+        const result = await engine.readSnapshots('models:Movie:current', containerUrl, { depth: 1 });
+
+        // Assert
+        const connection = await SoukaiIndexedDB.connect();
+        const storedKeys = (await connection.getAllKeys('snapshots')).map(([, , key]) => key);
+
+        expect(result).toEqual({
+            snapshots: { [documentUrl]: 'current-movie' },
+            missingDocumentUrls: [childDocumentUrl],
+        });
+        expect(storedKeys).toEqual(['models:Movie:current', 'models:MovieList:v1', 'models:Show:v1']);
     });
 
     it('ignores snapshots of documents modified after reading them', async () => {

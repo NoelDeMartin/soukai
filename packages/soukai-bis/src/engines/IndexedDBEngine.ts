@@ -30,6 +30,7 @@ import type {
     SoukaiIndexedDBSchema,
 } from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import { requireSafeContainerUrl } from 'soukai-bis/lib/internals/urls';
+import { getModelSnapshotKeyPrefix } from 'soukai-bis/models/concerns/serialization';
 
 import LocalEngine from './LocalEngine';
 import type {
@@ -930,16 +931,35 @@ export default class IndexedDBEngine extends LocalEngine {
         const containerUrls = await this.getContainerUrls({ from: containerUrl, ...options });
         const connection = await SoukaiIndexedDB.connect();
         const store = connection.transaction('snapshots', 'readonly').store;
+        const modelPrefix = getModelSnapshotKeyPrefix(key);
+        const staleKeys: [string, string, string][] = [];
         const records = await Promise.all(
             containerUrls.map(async (url) => {
                 const range = this.getContainerSnapshotsRange(url);
                 const [keys, values] = await Promise.all([store.getAllKeys(range), store.getAll(range)]);
 
-                return keys.flatMap(([keyContainerUrl, documentName, recordKey], index) =>
-                    recordKey === key ? [[keyContainerUrl + documentName, values[index]] as [string, unknown]] : [],
-                );
+                return keys.flatMap((snapshotKey, index) => {
+                    const [keyContainerUrl, documentName, recordKey] = snapshotKey;
+
+                    if (recordKey === key) {
+                        return [[keyContainerUrl + documentName, values[index]] as [string, unknown]];
+                    }
+
+                    if (modelPrefix && recordKey.startsWith(modelPrefix)) {
+                        staleKeys.push(snapshotKey);
+                    }
+
+                    return [];
+                });
             }),
         );
+
+        if (staleKeys.length > 0) {
+            const transaction = connection.transaction('snapshots', 'readwrite');
+
+            await Promise.all(staleKeys.map((staleKey) => transaction.store.delete(staleKey)));
+            await transaction.done;
+        }
 
         return records.flat();
     }

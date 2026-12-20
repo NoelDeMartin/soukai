@@ -422,6 +422,8 @@ export interface SerializedModel {
     nodes: SerializedModelNode[];
 }
 
+const MODEL_SNAPSHOT_KEY_PREFIX = 'models:';
+
 export function getModelSnapshotKey(modelClass: ModelConstructor): string {
     const description = JSON.stringify(getRelatedClasses(modelClass).map(describeSchema));
     let hash = 5381;
@@ -430,7 +432,17 @@ export function getModelSnapshotKey(modelClass: ModelConstructor): string {
         hash = ((hash << 5) + hash + description.charCodeAt(i)) | 0;
     }
 
-    return `models:${modelClass.modelName}:${(hash >>> 0).toString(36)}`;
+    return `${MODEL_SNAPSHOT_KEY_PREFIX}${modelClass.modelName}:${(hash >>> 0).toString(36)}`;
+}
+
+export function getModelSnapshotKeyPrefix(key: string): string | undefined {
+    if (!key.startsWith(MODEL_SNAPSHOT_KEY_PREFIX)) {
+        return undefined;
+    }
+
+    const separatorIndex = key.indexOf(':', MODEL_SNAPSHOT_KEY_PREFIX.length);
+
+    return separatorIndex === -1 ? undefined : key.slice(0, separatorIndex + 1);
 }
 
 export function serializeModel(model: Model, options: SerializeModelOptions = {}): SerializedModel {
