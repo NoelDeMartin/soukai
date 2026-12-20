@@ -1,6 +1,6 @@
 import { faker } from '@noeldemartin/faker';
 import { expandIRI, quadsToJsonLD } from '@noeldemartin/solid-utils';
-import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
+import { fakeContainerUrl, fakeDocumentUrl, fakeUniqueValues } from '@noeldemartin/testing';
 import PreconditionFailedError from 'soukai-bis/errors/PreconditionFailedError';
 import { LDP_BASIC_CONTAINER, LDP_CONTAINER, LDP_CONTAINS } from 'soukai-bis/lib/internals/rdf';
 import SetPropertyOperation from 'soukai-bis/models/crdts/SetPropertyOperation';
@@ -50,8 +50,7 @@ describe('IndexedDBEngine', () => {
         // Arrange
         const containerUrl = fakeContainerUrl();
         const documentUrl = fakeDocumentUrl({ containerUrl });
-        const name = faker.name.firstName();
-        const newName = faker.name.firstName();
+        const [name, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
 
         await setDatabaseDocument(containerUrl, documentUrl, {
             '@id': `${documentUrl}#it`,

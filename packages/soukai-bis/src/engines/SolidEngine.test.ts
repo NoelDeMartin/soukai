@@ -1,6 +1,6 @@
 import { faker } from '@noeldemartin/faker';
 import { expandIRI, quadsToJsonLD } from '@noeldemartin/solid-utils';
-import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
+import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl, fakeUniqueValues } from '@noeldemartin/testing';
 import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
 import FileAlreadyExistsError from 'soukai-bis/errors/FileAlreadyExistsError';
 import FileNotFoundError from 'soukai-bis/errors/FileNotFoundError';
@@ -169,8 +169,7 @@ describe('SolidEngine', () => {
         // Arrange
         const documentUrl = fakeDocumentUrl();
         const resourceUrl = `${documentUrl}#it`;
-        const oldName = faker.name.firstName();
-        const name = faker.name.firstName();
+        const [oldName, name] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const property = expandIRI('foaf:name');
 
         FakeServer.respondOnce(
@@ -222,9 +221,7 @@ describe('SolidEngine', () => {
         // Arrange
         const documentUrl = fakeDocumentUrl();
         const resourceUrl = `${documentUrl}#it`;
-        const oldName = faker.name.firstName();
-        const firstName = faker.name.firstName();
-        const secondName = faker.name.firstName();
+        const [oldName, firstName, secondName] = fakeUniqueValues(() => faker.name.firstName(), 3);
         const property = expandIRI('foaf:name');
 
         FakeServer.respondOnce(
@@ -299,8 +296,7 @@ describe('SolidEngine', () => {
     it('updates containers meta', async () => {
         // Arrange
         const containerUrl = fakeContainerUrl();
-        const oldName = faker.name.firstName();
-        const name = faker.name.firstName();
+        const [oldName, name] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const property = expandIRI('rdfs:label');
 
         FakeServer.respondOnce(

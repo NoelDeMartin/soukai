@@ -1,5 +1,5 @@
 import { faker } from '@noeldemartin/faker';
-import { FakeLocalStorage } from '@noeldemartin/testing';
+import { FakeLocalStorage, fakeUniqueValues } from '@noeldemartin/testing';
 import { LocalStorageEngine } from 'soukai/engines/LocalStorageEngine';
 import DocumentNotFound from 'soukai/errors/DocumentNotFound';
 import { bootModels } from 'soukai/models';
@@ -76,10 +76,10 @@ describe('LocalStorageEngine', () => {
 
     it('read many filters', async () => {
         const id = faker.datatype.uuid();
-        const name = faker.name.firstName();
+        const [name, otherName] = fakeUniqueValues(() => faker.name.firstName(), 2);
 
         FakeLocalStorage.data[prefix + User.collection] = JSON.stringify({
-            [faker.datatype.uuid()]: { name: faker.name.firstName() },
+            [faker.datatype.uuid()]: { name: otherName },
             [id]: { name },
         });
 
@@ -91,8 +91,7 @@ describe('LocalStorageEngine', () => {
 
     it('update', async () => {
         const id = faker.datatype.uuid();
-        const initialName = faker.name.firstName();
-        const newName = faker.name.firstName();
+        const [initialName, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const age = faker.datatype.number();
 
         FakeLocalStorage.data[prefix + User.collection] = JSON.stringify({

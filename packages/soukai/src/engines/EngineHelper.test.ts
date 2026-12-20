@@ -1,4 +1,5 @@
 import { faker } from '@noeldemartin/faker';
+import { fakeUniqueValues } from '@noeldemartin/testing';
 import type { EngineDocument, EngineDocumentsCollection, EngineUpdates } from 'soukai/engines/Engine';
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
 
@@ -13,10 +14,10 @@ describe('EngineHelper', () => {
 
     it('filters documents', () => {
         // Arrange
-        const name = faker.random.word();
+        const [name, otherName] = fakeUniqueValues(() => faker.random.word(), 2);
         const documents: EngineDocumentsCollection = {
             first: { name },
-            second: { name: faker.random.word() },
+            second: { name: otherName },
         };
 
         // Act
@@ -32,10 +33,10 @@ describe('EngineHelper', () => {
 
     it('filters documents using $eq', () => {
         // Arrange
-        const name = faker.random.word();
+        const [name, otherName] = fakeUniqueValues(() => faker.random.word(), 2);
         const documents: EngineDocumentsCollection = {
             first: { name },
-            second: { name: faker.random.word() },
+            second: { name: otherName },
         };
 
         // Act
@@ -51,10 +52,10 @@ describe('EngineHelper', () => {
 
     it('filters documents using $contains', () => {
         // Arrange
-        const name = faker.random.word();
+        const [name, firstOtherName, secondOtherName] = fakeUniqueValues(() => faker.random.word(), 3);
         const documents: EngineDocumentsCollection = {
-            first: { names: [name, faker.random.word()] },
-            second: { names: [faker.random.word()] },
+            first: { names: [name, firstOtherName] },
+            second: { names: [secondOtherName] },
         };
 
         // Act
@@ -70,14 +71,14 @@ describe('EngineHelper', () => {
 
     it('filters documents using $contains with objects', () => {
         // Arrange
-        const name = faker.name.firstName();
+        const [name, firstOtherName, secondOtherName] = fakeUniqueValues(() => faker.name.firstName(), 3);
         const documents: EngineDocumentsCollection = {
             first: {
-                items: [{ name: faker.name.firstName(), surname: faker.name.lastName() }],
+                items: [{ name: firstOtherName, surname: faker.name.lastName() }],
             },
             second: {
                 items: [
-                    { name: faker.name.firstName(), surname: faker.name.lastName() },
+                    { name: secondOtherName, surname: faker.name.lastName() },
                     { name, surname: faker.name.lastName() },
                 ],
             },
@@ -114,12 +115,12 @@ describe('EngineHelper', () => {
 
     it('filters documents using $or', () => {
         // Arrange
-        const name = faker.random.word();
+        const [name, firstOtherName, thirdName, fourthName] = fakeUniqueValues(() => faker.random.word(), 4);
         const documents: EngineDocumentsCollection = {
-            first: { names: [name, faker.random.word()] },
+            first: { names: [name, firstOtherName] },
             second: { names: name },
-            third: { names: [faker.random.word()] },
-            fourth: { names: faker.random.word() },
+            third: { names: [thirdName] },
+            fourth: { names: fourthName },
         };
 
         // Act

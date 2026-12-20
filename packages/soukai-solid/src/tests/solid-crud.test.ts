@@ -1,5 +1,5 @@
 import { faker } from '@noeldemartin/faker';
-import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
+import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl, fakeUniqueValues } from '@noeldemartin/testing';
 import { tap, uuid } from '@noeldemartin/utils';
 import { bootModels, setEngine } from 'soukai';
 import { SolidEngine } from 'soukai-solid/engines/SolidEngine';
@@ -169,8 +169,8 @@ describe('Solid CRUD', () => {
 
     it('Updates models', async () => {
         // Arrange
-        const title = faker.lorem.sentence();
-        const stub = await createStub();
+        const [initialTitle, title] = fakeUniqueValues(() => faker.lorem.sentence(), 2);
+        const stub = await createStub(initialTitle);
         const movie = new Movie(stub.getAttributes(), true);
 
         FakeServer.respondOnce('*');
@@ -240,9 +240,9 @@ describe('Solid CRUD', () => {
         expect(movie).toBeInstanceOf(Movie);
         expect(movie.url).toEqual('solid://movies/spirited-away#it');
         expect(movie.title).toEqual('Spirited Away');
-        expect(movie.releaseDate?.getFullYear()).toEqual(2001);
-        expect(movie.releaseDate?.getMonth()).toEqual(6);
-        expect(movie.releaseDate?.getDate()).toEqual(20);
+        expect(movie.releaseDate?.getUTCFullYear()).toEqual(2001);
+        expect(movie.releaseDate?.getUTCMonth()).toEqual(6);
+        expect(movie.releaseDate?.getUTCDate()).toEqual(20);
         expect(movie.isPublic).toEqual(true);
         expect(movie.isPrivate).toEqual(false);
 

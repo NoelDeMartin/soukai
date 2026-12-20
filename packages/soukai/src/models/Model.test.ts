@@ -1,8 +1,8 @@
 import { faker } from '@noeldemartin/faker';
-import { tt } from '@noeldemartin/testing';
+import { fakeUniqueValues, tt } from '@noeldemartin/testing';
 import type { Assert, Expect, Extends, HasKey, Not } from '@noeldemartin/testing';
 import { after, seconds, uuid } from '@noeldemartin/utils';
-import type { Equals, Tuple } from '@noeldemartin/utils';
+import type { Equals } from '@noeldemartin/utils';
 import { InMemoryEngine, setEngine } from 'soukai/engines';
 import { SoukaiError } from 'soukai/errors';
 import InvalidModelDefinition from 'soukai/errors/InvalidModelDefinition';
@@ -66,21 +66,23 @@ describe('Model', () => {
         Post.on('updated', () => updateCount++);
         Post.on('deleted', () => deleteCount++);
 
-        // Act
-        const post = await Post.create({ title: faker.random.words() });
+        const titles = fakeUniqueValues(() => faker.random.words(), 6);
 
-        post.title = faker.random.words();
-        post.title = faker.random.words();
+        // Act
+        const post = await Post.create({ title: titles[0] });
+
+        post.title = titles[1];
+        post.title = titles[2];
         post.body = faker.lorem.paragraphs();
 
         await vi.advanceTimersByTimeAsync(10);
-        await post.update({ title: faker.random.words() });
+        await post.update({ title: titles[3] });
 
         await vi.advanceTimersByTimeAsync(10);
-        await post.update({ title: faker.random.words() });
+        await post.update({ title: titles[4] });
 
         await vi.advanceTimersByTimeAsync(10);
-        await post.update({ title: faker.random.words() });
+        await post.update({ title: titles[5] });
 
         await vi.advanceTimersByTimeAsync(10);
         await Post.create({ title: faker.random.words() });
@@ -101,8 +103,7 @@ describe('Model', () => {
         // Arrange
         const inMemoryEngine = new InMemoryEngine();
         const id = uuid();
-        const originalName = faker.random.words();
-        const updatedName = faker.random.words();
+        const [originalName, updatedName] = fakeUniqueValues(() => faker.random.words(), 2);
 
         await inMemoryEngine.create(User.collection, { id, name: originalName }, id);
         await inMemoryEngine.create(User.collection, { name: faker.random.words() });
@@ -670,7 +671,7 @@ describe('Models CRUD', () => {
         useFakeClock();
 
         const surname = faker.name.lastName();
-        const [initialName, newName] = faker.helpers.uniqueArray(() => faker.name.firstName(), 2) as Tuple<string, 2>;
+        const [initialName, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const now = seconds();
         const model = await User.create({ name: initialName, surname });
 
@@ -698,10 +699,11 @@ describe('Models CRUD', () => {
 
     it('update respects empty values', async () => {
         // Arrange
-        const model = await User.create({ name: faker.name.firstName(), birthDate: null });
+        const [initialName, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
+        const model = await User.create({ name: initialName, birthDate: null });
 
         // Act
-        await model.update({ name: faker.name.firstName() });
+        await model.update({ name: newName });
 
         // Assert
         expect(model.birthDate).toBeNull();
@@ -712,7 +714,7 @@ describe('Models CRUD', () => {
         useFakeClock();
 
         const surname = faker.name.lastName();
-        const [initialName, newName] = faker.helpers.uniqueArray(() => faker.name.firstName(), 2) as Tuple<string, 2>;
+        const [initialName, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const now = seconds();
         const model = await User.create({ name: initialName, surname });
         const id = Object.keys(FakeEngine.database[User.collection] ?? {})[0];
@@ -1086,7 +1088,7 @@ describe('Model attributes', () => {
         useFakeClock();
 
         const surname = faker.name.lastName();
-        const [initialName, newName] = faker.helpers.uniqueArray(() => faker.name.firstName(), 2) as Tuple<string, 2>;
+        const [initialName, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const now = seconds();
         const model = await User.create({ name: initialName, surname });
         const id = Object.keys(FakeEngine.database[User.collection] ?? {})[0];
@@ -1167,8 +1169,8 @@ describe('Model attributes', () => {
     });
 
     it('smart dirty attributes on setter', () => {
-        const [name, newName] = faker.helpers.uniqueArray(() => faker.name.firstName(), 2) as Tuple<string, 2>;
-        const [surname, newSurname] = faker.helpers.uniqueArray(() => faker.name.lastName(), 2) as Tuple<string, 2>;
+        const [name, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
+        const [surname, newSurname] = fakeUniqueValues(() => faker.name.lastName(), 2);
         const model = new User({ name, surname, contact: { phone: faker.phone.number() } }, true);
 
         const originalSurname = model.surname;
@@ -1190,7 +1192,7 @@ describe('Model attributes', () => {
 
     it('smart dirty attributes on update', async () => {
         // Arrange
-        const [name, newName] = faker.helpers.uniqueArray(() => faker.name.firstName(), 2) as Tuple<string, 2>;
+        const [name, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const model = new User(
             {
                 id: uuid(),

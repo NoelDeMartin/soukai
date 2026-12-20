@@ -1,7 +1,7 @@
 import { faker } from '@noeldemartin/faker';
 import { expandIRI as defaultExpandIRI, turtleToQuadsSync } from '@noeldemartin/solid-utils';
 import type { JsonLDGraph, JsonLDResource } from '@noeldemartin/solid-utils';
-import { fakeContainerUrl, fakeDocumentUrl, fakeResourceUrl, tt } from '@noeldemartin/testing';
+import { fakeContainerUrl, fakeDocumentUrl, fakeResourceUrl, fakeUniqueValues, tt } from '@noeldemartin/testing';
 import type { Expect } from '@noeldemartin/testing';
 import {
     arrayWithout,
@@ -338,13 +338,14 @@ describe('SolidModel', () => {
 
     it('uses latest operation date on save', async () => {
         // Arrange
-        const person = await PersonWithHistory.create({ name: faker.random.word() });
+        const names = fakeUniqueValues(() => faker.random.word(), 5);
+        const person = await PersonWithHistory.create({ name: names[0] });
         const updatedAt = new Date(Date.now() + 60000);
 
-        await person.update({ name: faker.random.word() });
-        await person.update({ name: faker.random.word() });
-        await person.update({ name: faker.random.word() });
-        await person.update({ name: faker.random.word() });
+        await person.update({ name: names[1] });
+        await person.update({ name: names[2] });
+        await person.update({ name: names[3] });
+        await person.update({ name: names[4] });
         await person.operations[1]?.update({ date: updatedAt });
 
         // Act
@@ -469,9 +470,10 @@ describe('SolidModel', () => {
         const documentUrl = fakeDocumentUrl({ containerUrl });
         const movieUrl = `${documentUrl}#it`;
         const actionUrl = `${documentUrl}#action`;
+        const [initialTitle, newTitle] = fakeUniqueValues(() => faker.lorem.sentence(), 2);
         const document = {
             '@graph': [
-                ...stubMovieJsonLD(movieUrl, faker.lorem.sentence())['@graph'],
+                ...stubMovieJsonLD(movieUrl, initialTitle)['@graph'],
                 ...stubWatchActionJsonLD(actionUrl, movieUrl)['@graph'],
             ],
         } as EngineDocument;
@@ -481,7 +483,7 @@ describe('SolidModel', () => {
         FakeSolidEngine.database[containerUrl] = { [documentUrl]: document };
 
         // Act
-        movie.title = faker.lorem.sentence();
+        movie.title = newTitle;
         action.startTime = new Date();
 
         await movie.save();
@@ -1833,10 +1835,7 @@ describe('SolidModel', () => {
         // Arrange
         useFakeClock();
 
-        const [firstName, secondName, firstLastName, secondLastName] = faker.helpers.uniqueArray(
-            () => faker.random.word(),
-            4,
-        ) as Tuple<string, 4>;
+        const [firstName, secondName, firstLastName, secondLastName] = fakeUniqueValues(() => faker.random.word(), 4);
 
         // Act
         const person = await PersonWithHistory.create({ name: firstName });
@@ -1897,7 +1896,7 @@ describe('SolidModel', () => {
         // Arrange
         useFakeClock();
 
-        const words = faker.helpers.uniqueArray(() => faker.random.word(), 8);
+        const words = fakeUniqueValues(() => faker.random.word(), 8);
         const [firstName, secondName, ...members] = words as Tuple<string, 8>;
         const initialMembers = [members[0], members[1], members[2], undefined];
         const firstAddedMembers = [members[3], members[4]];

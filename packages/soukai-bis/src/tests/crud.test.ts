@@ -1,5 +1,5 @@
 import { faker } from '@noeldemartin/faker';
-import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
+import { FakeResponse, FakeServer, fakeContainerUrl, fakeDocumentUrl, fakeUniqueValues } from '@noeldemartin/testing';
 import { escapeRegexText } from '@noeldemartin/utils';
 import { bootModels } from 'soukai-bis/models/registry';
 import { defineSchema } from 'soukai-bis/models/schema';
@@ -214,8 +214,7 @@ describe('CRUD', () => {
 
     it('Updates models', async () => {
         // Arrange
-        const name = faker.name.firstName();
-        const newName = faker.name.firstName();
+        const [name, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const age = faker.datatype.number({ min: 18, max: 99 });
         const documentUrl = fakeDocumentUrl();
         const createdAt = new Date(Date.now() - 1000);

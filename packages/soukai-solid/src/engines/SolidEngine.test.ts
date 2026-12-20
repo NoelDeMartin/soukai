@@ -1,5 +1,5 @@
 import { faker } from '@noeldemartin/faker';
-import { fakeContainerUrl, fakeDocumentUrl, fakeResourceUrl } from '@noeldemartin/testing';
+import { fakeContainerUrl, fakeDocumentUrl, fakeResourceUrl, fakeUniqueValues } from '@noeldemartin/testing';
 import { requireUrlParentDirectory, stringToSlug, urlResolve, urlResolveDirectory, uuid } from '@noeldemartin/utils';
 import { DocumentAlreadyExists, DocumentNotFound, InMemoryEngine, SoukaiError } from 'soukai';
 import type { EngineFilters } from 'soukai';
@@ -253,7 +253,7 @@ describe('SolidEngine', () => {
     it('gets many documents filtering by attributes', async () => {
         // Arrange
         const containerUrl = fakeContainerUrl();
-        const name = faker.name.firstName();
+        const [name, otherName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const firstUrl = fakeDocumentUrl({ containerUrl });
         const secondUrl = fakeDocumentUrl({ containerUrl });
 
@@ -264,7 +264,7 @@ describe('SolidEngine', () => {
 
         await FakeSolidClient.createDocument(containerUrl, secondUrl, [
             RDFResourceProperty.type(secondUrl, IRI('foaf:Person')),
-            RDFResourceProperty.literal(secondUrl, IRI('foaf:name'), faker.name.firstName()),
+            RDFResourceProperty.literal(secondUrl, IRI('foaf:name'), otherName),
         ]);
 
         // Act
@@ -518,7 +518,9 @@ describe('SolidEngine', () => {
         // Assert
         expect(results).toHaveLength(4);
 
-        results.forEach((result) => expect(result).toEqualJsonLD(person));
+        for (const result of results) {
+            await expect(result).toEqualJsonLD(person);
+        }
 
         expect(FakeSolidClient.getDocument).toHaveBeenCalledTimes(1);
     });

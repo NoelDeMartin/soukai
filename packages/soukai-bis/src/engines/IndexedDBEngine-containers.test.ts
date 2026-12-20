@@ -1,6 +1,6 @@
 import { faker } from '@noeldemartin/faker';
 import { expandIRI, quadsToJsonLD } from '@noeldemartin/solid-utils';
-import { fakeContainerUrl, fakeDocumentUrl } from '@noeldemartin/testing';
+import { fakeContainerUrl, fakeDocumentUrl, fakeUniqueValues } from '@noeldemartin/testing';
 import { escapeRegexText } from '@noeldemartin/utils';
 import { deleteDB } from 'idb';
 import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
@@ -141,12 +141,12 @@ describe('IndexedDBEngine containers', () => {
         const parentUrl = fakeContainerUrl();
         const containerUrl = fakeContainerUrl({ baseUrl: parentUrl });
         const documentUrl = fakeDocumentUrl();
-        const name = faker.name.firstName();
+        const [oldName, name] = fakeUniqueValues(() => faker.name.firstName(), 2);
 
         await setDatabaseDocument(parentUrl, containerUrl, {
             '@id': containerUrl,
             '@type': [LDP_CONTAINER, LDP_BASIC_CONTAINER],
-            [expandIRI('rdfs:label')]: faker.name.firstName(),
+            [expandIRI('rdfs:label')]: oldName,
         });
 
         // Act

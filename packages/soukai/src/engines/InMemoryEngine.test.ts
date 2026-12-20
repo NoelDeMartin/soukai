@@ -1,4 +1,5 @@
 import { faker } from '@noeldemartin/faker';
+import { fakeUniqueValues } from '@noeldemartin/testing';
 import { InMemoryEngine } from 'soukai/engines/InMemoryEngine';
 import type { InMemoryEngineCollection } from 'soukai/engines/InMemoryEngine';
 import DocumentNotFound from 'soukai/errors/DocumentNotFound';
@@ -77,8 +78,7 @@ describe('InMemoryEngine', () => {
     });
 
     it('read many filters', async () => {
-        const firstName = faker.name.firstName();
-        const secondName = faker.name.firstName();
+        const [firstName, secondName] = fakeUniqueValues(() => faker.name.firstName(), 2);
 
         await engine.create(User.collection, { name: firstName });
         const id = await engine.create(User.collection, { name: secondName });
@@ -90,8 +90,7 @@ describe('InMemoryEngine', () => {
     });
 
     it('update', async () => {
-        const initialName = faker.name.firstName();
-        const newName = faker.name.firstName();
+        const [initialName, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const age = faker.datatype.number();
 
         let id: string;

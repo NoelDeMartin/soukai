@@ -1,4 +1,5 @@
 import { faker } from '@noeldemartin/faker';
+import { fakeUniqueValues } from '@noeldemartin/testing';
 import { range, resetMemo, uuid } from '@noeldemartin/utils';
 import { deleteDB, openDB } from 'idb';
 import type { IDBPDatabase, IDBPTransaction } from 'idb';
@@ -32,7 +33,7 @@ describe('IndexedDBEngine', () => {
 
     it('schema', async () => {
         // Arrange
-        const collections = [faker.company.name(), faker.company.name(), faker.company.name()];
+        const collections = fakeUniqueValues(() => faker.company.name(), 3);
 
         closeConnections();
         await dropDatabases();
@@ -86,8 +87,7 @@ describe('IndexedDBEngine', () => {
         const id = faker.datatype.uuid();
         const name = faker.name.firstName();
 
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, id, { name });
+        await setDatabaseDocument(User.collection, id, { name });
 
         // Assert
         await expect(engine.create(User.collection, { name }, id)).rejects.toThrow(DocumentAlreadyExists);
@@ -98,8 +98,7 @@ describe('IndexedDBEngine', () => {
         const id = faker.datatype.uuid();
         const name = faker.name.firstName();
 
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, id, { name });
+        await setDatabaseDocument(User.collection, id, { name });
 
         // Act
         const document = await engine.readOne(User.collection, id);
@@ -119,10 +118,8 @@ describe('IndexedDBEngine', () => {
         const secondId = faker.datatype.uuid();
         const secondName = faker.name.firstName();
 
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, firstId, { name: firstName });
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, secondId, { name: secondName });
+        await setDatabaseDocument(User.collection, firstId, { name: firstName });
+        await setDatabaseDocument(User.collection, secondId, { name: secondName });
 
         // Act
         const documents = await engine.readMany(User.collection);
@@ -136,12 +133,10 @@ describe('IndexedDBEngine', () => {
     it('read many filters', async () => {
         // Arrange
         const id = faker.datatype.uuid();
-        const name = faker.name.firstName();
+        const [name, otherName] = fakeUniqueValues(() => faker.name.firstName(), 2);
 
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, id, { name });
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, faker.datatype.uuid(), { name: faker.name.firstName() });
+        await setDatabaseDocument(User.collection, id, { name });
+        await setDatabaseDocument(User.collection, faker.datatype.uuid(), { name: otherName });
 
         // Act
         const documents = await engine.readMany(User.collection, { name });
@@ -154,12 +149,10 @@ describe('IndexedDBEngine', () => {
     it('update', async () => {
         // Arrange
         const id = faker.datatype.uuid();
-        const initialName = faker.name.firstName();
-        const newName = faker.name.firstName();
+        const [initialName, newName] = fakeUniqueValues(() => faker.name.firstName(), 2);
         const age = faker.datatype.number();
 
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, id, {
+        await setDatabaseDocument(User.collection, id, {
             name: initialName,
             surname: faker.name.lastName(),
             age,
@@ -182,12 +175,10 @@ describe('IndexedDBEngine', () => {
         // Arrange
         const firstId = faker.datatype.uuid();
         const secondId = faker.datatype.uuid();
-        const name = faker.name.firstName();
+        const [name, otherName] = fakeUniqueValues(() => faker.name.firstName(), 2);
 
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, firstId, { name: faker.name.firstName() });
-        // oxlint-disable-next-line typescript/no-floating-promises
-        setDatabaseDocument(User.collection, secondId, { name });
+        await setDatabaseDocument(User.collection, firstId, { name: otherName });
+        await setDatabaseDocument(User.collection, secondId, { name });
 
         // Act
         await engine.delete(User.collection, firstId);
@@ -204,7 +195,7 @@ describe('IndexedDBEngine', () => {
     });
 
     it('delete non existent collection', async () => {
-        await expect(engine.delete(faker.random.word(), faker.datatype.uuid())).rejects.toThrow(DocumentNotFound);
+        await expect(engine.delete(`missing-${uuid()}`, faker.datatype.uuid())).rejects.toThrow(DocumentNotFound);
     });
 
     it('supports concurrent operations', async () => {

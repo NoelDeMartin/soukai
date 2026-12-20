@@ -1,4 +1,5 @@
 import { faker } from '@noeldemartin/faker';
+import { fakeUniqueValues } from '@noeldemartin/testing';
 import { tap } from '@noeldemartin/utils';
 import { InMemoryEngine, bootModels, setEngine } from 'soukai';
 import type { EngineDocument, InMemoryEngineCollection } from 'soukai';
@@ -54,8 +55,8 @@ describe('Soukai CRUD', () => {
 
     it('Updates models', async () => {
         // Arrange
-        const title = faker.lorem.sentence();
-        const stub = createStub(faker.lorem.sentence());
+        const [initialTitle, title] = fakeUniqueValues(() => faker.lorem.sentence(), 2);
+        const stub = createStub(initialTitle);
         const movie = new Movie(stub.getAttributes(), true);
 
         // Act
