@@ -199,6 +199,72 @@ describe('IndexedDBEngine snapshots', () => {
         });
     });
 
+    it('writes model snapshots without computed attributes', async () => {
+        // Arrange
+        const engine = new IndexedDBEngine();
+        const containerUrl = fakeContainerUrl();
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+        const snapshot = {
+            documentUrl,
+            nodes: [
+                { modelName: 'Movie', attributes: { title: 'Spirited Away' }, computed: { credits: ['Miyazaki'] } },
+                { modelName: 'Metadata', attributes: {} },
+            ],
+        };
+
+        await engine.createDocument(documentUrl, { '@id': `${documentUrl}#it`, [expandIRI('foaf:name')]: 'Alice' });
+
+        const document = await engine.readDocument(documentUrl);
+
+        // Act
+        await engine.writeSnapshots('models:Movie:v1', [{ document, data: [snapshot] }]);
+        await engine.writeSnapshots('people', [{ document, data: [snapshot] }]);
+
+        // Assert
+        expect(await engine.readSnapshots('models:Movie:v1', containerUrl)).toEqual({
+            snapshots: {
+                [documentUrl]: [
+                    {
+                        documentUrl,
+                        nodes: [
+                            { modelName: 'Movie', attributes: { title: 'Spirited Away' } },
+                            { modelName: 'Metadata', attributes: {} },
+                        ],
+                    },
+                ],
+            },
+            missingDocumentUrls: [],
+        });
+        expect(await engine.readSnapshots('people', containerUrl)).toEqual({
+            snapshots: { [documentUrl]: [snapshot] },
+            missingDocumentUrls: [],
+        });
+        expect(snapshot.nodes[0]?.computed).toEqual({ credits: ['Miyazaki'] });
+    });
+
+    it('ignores stale snapshots of documents created again after dropping containers', async () => {
+        // Arrange
+        const engine = new IndexedDBEngine();
+        const containerUrl = fakeContainerUrl();
+        const documentUrl = fakeDocumentUrl({ containerUrl });
+
+        await engine.createDocument(documentUrl, { '@id': `${documentUrl}#it`, [expandIRI('foaf:name')]: 'Alice' });
+
+        const staleDocument = await engine.readDocument(documentUrl);
+
+        await engine.dropContainers([containerUrl]);
+        await engine.createDocument(documentUrl, { '@id': `${documentUrl}#it`, [expandIRI('foaf:name')]: 'Bob' });
+
+        // Act
+        await engine.writeSnapshots('people', [{ document: staleDocument, data: 'alice' }]);
+
+        // Assert
+        expect(await engine.readSnapshots('people', containerUrl)).toEqual({
+            snapshots: {},
+            missingDocumentUrls: [documentUrl],
+        });
+    });
+
     function renameOperation(documentUrl: string, name: string): SetPropertyOperation {
         return new SetPropertyOperation({
             resourceUrl: `${documentUrl}#it`,

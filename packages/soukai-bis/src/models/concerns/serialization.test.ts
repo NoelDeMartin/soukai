@@ -3,7 +3,7 @@ import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
 import { clearCache } from 'soukai-bis/models/computed-attributes/helpers';
 import Metadata from 'soukai-bis/models/crdts/Metadata';
 import { NEW_MODEL } from 'soukai-bis/models/relations/utils/internals';
-import { getModelSnapshotKey } from 'soukai-bis/models/serialization';
+import { getModelSnapshotKey, withoutSnapshotComputedAttributes } from 'soukai-bis/models/serialization';
 import Movie from 'soukai-bis/testing/stubs/Movie';
 import Post from 'soukai-bis/testing/stubs/Post';
 import Show from 'soukai-bis/testing/stubs/Show';
@@ -234,6 +234,29 @@ describe('Models serialization', () => {
 
         // Assert
         expect(serialized.nodes[0]?.computed).toEqual({ postTitles: ['Hello World'] });
+        expect(hydratedUser.postTitles.value).toEqual(['Hello World']);
+    });
+
+    it('restores computed attributes of snapshots without computed attributes from cache', async () => {
+        // Arrange
+        const user = await User.create({ name: 'Alice' });
+
+        await user.loadRelation('posts');
+        await user.relatedPosts.create({ title: 'Hello World' });
+        await user.loadComputedAttributes();
+
+        user.relatedPosts.unload();
+
+        const snapshot = user.serialize({ documentSnapshot: true });
+        const strippedSnapshot = structuredClone(withoutSnapshotComputedAttributes(snapshot));
+
+        // Act
+        const hydratedUser = await User.hydrate(strippedSnapshot);
+
+        // Assert
+        expect(snapshot.nodes[0]?.computed).toEqual({ postTitles: ['Hello World'] });
+        expect(strippedSnapshot.nodes[0]?.computed).toBeUndefined();
+        expect(hydratedUser.isRelationLoaded('posts')).toBe(false);
         expect(hydratedUser.postTitles.value).toEqual(['Hello World']);
     });
 });

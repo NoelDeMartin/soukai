@@ -1,4 +1,4 @@
-import { invade, isArray, objectDeepClone, required } from '@noeldemartin/utils';
+import { invade, isArray, isObject, objectDeepClone, objectWithout, required } from '@noeldemartin/utils';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { parseIDBTerm, serializeIDBTerm } from 'soukai-bis/lib/internals/idb-quads';
 import type { IDBTerm } from 'soukai-bis/lib/internals/idb-quads';
@@ -104,6 +104,10 @@ function absoluteUrl(url: string, documentUrl: string): string {
     }
 
     return url;
+}
+
+function isSerializedModel(value: unknown): value is SerializedModel {
+    return isObject(value) && isArray(value.nodes);
 }
 
 function nullOrUndefined(value: unknown): null | undefined {
@@ -443,6 +447,21 @@ export function getModelSnapshotKeyPrefix(key: string): string | undefined {
     const separatorIndex = key.indexOf(':', MODEL_SNAPSHOT_KEY_PREFIX.length);
 
     return separatorIndex === -1 ? undefined : key.slice(0, separatorIndex + 1);
+}
+
+export function withoutSnapshotComputedAttributes<T>(snapshot: T): T {
+    if (isArray(snapshot)) {
+        return snapshot.map(withoutSnapshotComputedAttributes) as T;
+    }
+
+    if (!isSerializedModel(snapshot) || !snapshot.nodes.some((node) => node.computed)) {
+        return snapshot;
+    }
+
+    return {
+        ...snapshot,
+        nodes: snapshot.nodes.map((node) => (node.computed ? objectWithout(node, ['computed']) : node)),
+    };
 }
 
 export function serializeModel(model: Model, options: SerializeModelOptions = {}): SerializedModel {

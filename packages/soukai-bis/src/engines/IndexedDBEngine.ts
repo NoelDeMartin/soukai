@@ -30,7 +30,7 @@ import type {
     SoukaiIndexedDBSchema,
 } from 'soukai-bis/lib/internals/SoukaiIndexedDB';
 import { requireSafeContainerUrl } from 'soukai-bis/lib/internals/urls';
-import { getModelSnapshotKeyPrefix } from 'soukai-bis/models/concerns/serialization';
+import { getModelSnapshotKeyPrefix, withoutSnapshotComputedAttributes } from 'soukai-bis/models/concerns/serialization';
 
 import LocalEngine from './LocalEngine';
 import type {
@@ -215,7 +215,6 @@ export default class IndexedDBEngine extends LocalEngine {
         const filesStore = transaction.objectStore('files');
         const fileContentsStore = transaction.objectStore('fileContents');
         const snapshotsStore = transaction.objectStore('snapshots');
-        const revisionsStore = transaction.objectStore('documentRevisions');
         const containersMetadata = await containersStore.getAll();
         let localChangesUpdated = false;
 
@@ -232,7 +231,6 @@ export default class IndexedDBEngine extends LocalEngine {
 
             for (const key of documentKeys) {
                 await documentsStore.delete(key);
-                await revisionsStore.delete(key);
             }
 
             await snapshotsStore.delete(this.getContainerSnapshotsRange(containerMetadata.url));
@@ -449,6 +447,7 @@ export default class IndexedDBEngine extends LocalEngine {
         const transaction = connection.transaction(['documentRevisions', 'snapshots'], 'readwrite');
         const revisionsStore = transaction.objectStore('documentRevisions');
         const snapshotsStore = transaction.objectStore('snapshots');
+        const isModelSnapshot = !!getModelSnapshotKeyPrefix(key);
 
         await Promise.all(
             snapshots.map(async ({ document, data }) => {
@@ -464,7 +463,10 @@ export default class IndexedDBEngine extends LocalEngine {
                     return;
                 }
 
-                await snapshotsStore.put(data, this.getSnapshotKey(document.url, key));
+                await snapshotsStore.put(
+                    isModelSnapshot ? withoutSnapshotComputedAttributes(data) : data,
+                    this.getSnapshotKey(document.url, key),
+                );
             }),
         );
 
