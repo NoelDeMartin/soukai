@@ -3,7 +3,7 @@ import { requireEngine } from 'soukai-bis/engines/state';
 import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type { SyncJobConfig } from 'soukai-bis/jobs/sync/SyncJob';
 import Post from 'soukai-bis/testing/stubs/Post';
-import { describe, expect, it } from 'vite-plus/test';
+import { describe, expect, it, vi } from 'vite-plus/test';
 
 import Sync from './Sync';
 import SyncSession from './SyncSession';
@@ -49,6 +49,41 @@ describe('SyncSession sources', () => {
 
         // Assert
         expect(Sync.sources).toEqual([source]);
+    });
+
+    it('discovers models in sources', async () => {
+        // Arrange
+        const instanceSource: SyncSource = { instanceUrl: 'https://carol.example/posts/hello#it', models: [Post] };
+
+        await connect();
+
+        // Act
+        await Sync.addSource(source);
+        await Sync.addSource(instanceSource);
+
+        // Assert
+        expect(Sync.getDiscoveryUrls(Post)).toEqual([
+            Post.defaultContainerUrl,
+            source.containerUrl,
+            instanceSource.instanceUrl,
+        ]);
+    });
+
+    it('emits onContainersUpdated when sources change', async () => {
+        // Arrange
+        const onContainersUpdated = vi.fn();
+
+        await connect();
+
+        Sync.listeners.add({ onContainersUpdated });
+
+        // Act
+        await Sync.addSource(source);
+        await Sync.removeSource(source);
+
+        // Assert
+        expect(onContainersUpdated).toHaveBeenNthCalledWith(1, Post, [Post.defaultContainerUrl, source.containerUrl]);
+        expect(onContainersUpdated).toHaveBeenNthCalledWith(2, Post, [Post.defaultContainerUrl]);
     });
 
     it('saves sources', async () => {

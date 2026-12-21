@@ -2,6 +2,7 @@ import {
     ListenersManager,
     arrayEquals,
     arrayFrom,
+    arrayUnique,
     coalesce,
     facade,
     fail,
@@ -30,7 +31,7 @@ import { trackLocalChanges, stopTrackingLocalChanges } from 'soukai-bis/models/l
 import { onModelBooted } from 'soukai-bis/models/registry';
 import type { ModelConstructor } from 'soukai-bis/models/types';
 
-import { getDiscoveryUrls } from './concerns/container-urls';
+import { listContainerUrls } from './concerns/container-urls';
 import type { ModelContainerUrls } from './concerns/container-urls';
 import type { SetupContainerUrls } from './concerns/setup';
 import { getSyncApplicationModels, getSyncDeclaration } from './registrations';
@@ -235,8 +236,14 @@ export class SyncService {
 
     public getDiscoveryUrls(modelClass: ModelConstructor): string[] {
         const containerUrls = this._containerUrls[modelClass.modelName];
+        const sourceUrls = this._sources
+            .filter((source) => source.models.includes(modelClass))
+            .map((source) => source.containerUrl ?? source.instanceUrl);
 
-        return containerUrls ? getDiscoveryUrls(containerUrls) : [modelClass.defaultContainerUrl];
+        return arrayUnique([
+            ...(containerUrls ? listContainerUrls(containerUrls) : [modelClass.defaultContainerUrl]),
+            ...sourceUrls,
+        ]);
     }
 
     public trackLocalChanges(models: ModelConstructor | ModelConstructor[]): void {
@@ -451,6 +458,7 @@ export class SyncService {
 
     protected async resetState(): Promise<void> {
         const previousContainerUrls = this._containerUrls;
+        const previousSourceModels = this._sources.flatMap((source) => source.models);
 
         this._setupPhase = null;
         this._setupPaused = false;
@@ -475,11 +483,14 @@ export class SyncService {
         await this.storageProvider.setState(resetPersistedState);
         await this.emit('onUpdated', resetPersistedState);
 
-        for (const { model } of this.getRegisteredModels()) {
-            if (!previousContainerUrls[model.modelName]) {
-                continue;
-            }
+        const updatedModels = new Set([
+            ...this.getRegisteredModels()
+                .map(({ model }) => model)
+                .filter((model) => previousContainerUrls[model.modelName]),
+            ...previousSourceModels,
+        ]);
 
+        for (const model of updatedModels) {
             await this.emit('onContainersUpdated', model, this.getDiscoveryUrls(model));
         }
     }
@@ -499,28 +510,36 @@ export class SyncService {
             }
 
             const previousModelContainerUrls = previousContainerUrls[model.modelName];
-            const discoveryUrls = getDiscoveryUrls(modelContainerUrls);
-
             model.defaultContainerUrl = modelContainerUrls.default;
 
             if (
                 previousModelContainerUrls &&
-                arrayEquals(getDiscoveryUrls(previousModelContainerUrls), discoveryUrls)
+                arrayEquals(listContainerUrls(previousModelContainerUrls), listContainerUrls(modelContainerUrls))
             ) {
                 continue;
             }
 
-            await this.emit('onContainersUpdated', model, discoveryUrls);
+            await this.emit('onContainersUpdated', model, this.getDiscoveryUrls(model));
         }
 
         await this.emit('onUpdated', { containerUrls: this.containerUrls });
     }
 
     protected async updateSources(sources: SyncSource[]): Promise<void> {
+        const changedModels = new Set(
+            [...this._sources, ...sources]
+                .filter((source) => !this._sources.includes(source) || !sources.includes(source))
+                .flatMap((source) => source.models),
+        );
+
         this._sources = sources;
 
         await this.storageProvider.setState({ sources: this.sources });
         await this.emit('onUpdated', { sources: this.sources });
+
+        for (const model of changedModels) {
+            await this.emit('onContainersUpdated', model, this.getDiscoveryUrls(model));
+        }
     }
 
     private bindLocalChangesListener(): void {
@@ -602,10 +621,10 @@ export class SyncService {
 
     private overlapsSyncedData(source: SyncSource): boolean {
         const sourceUrl = getSyncSourceUrl(source);
-        const discoveryUrls = Object.values(this._containerUrls).flatMap(getDiscoveryUrls);
+        const containerUrls = Object.values(this._containerUrls).flatMap(listContainerUrls);
         const syncedUrls = [
             ...this._sources.map((syncSource) => getSyncSourceUrl(syncSource)),
-            ...discoveryUrls.map((url) => urlRoute(url)),
+            ...containerUrls.map((url) => urlRoute(url)),
         ];
 
         return syncedUrls.some(

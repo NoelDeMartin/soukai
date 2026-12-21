@@ -39,7 +39,7 @@ export function newModelContainerUrls(defaultContainerUrl: string): ModelContain
     return { default: defaultContainerUrl, registered: [], unlisted: [], instances: [] };
 }
 
-export function getDiscoveryUrls(containerUrls: ModelContainerUrls): string[] {
+export function listContainerUrls(containerUrls: ModelContainerUrls): string[] {
     return arrayUnique([
         containerUrls.default,
         ...containerUrls.instances,
@@ -115,7 +115,7 @@ function findUnlistedContainerUrls(session: SyncSession, model: Model): ModelCon
         !invaded(session)
             .getRegisteredModels()
             .some((syncModel) => syncModel.model === modelClass) ||
-        getDiscoveryUrls(containerUrls).includes(containerUrl)
+        listContainerUrls(containerUrls).includes(containerUrl)
     ) {
         return null;
     }
