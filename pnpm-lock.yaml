@@ -206,7 +206,7 @@ catalogs:
       version: 0.0.0-next.5d67e11a4cb4ac73d4111d3ef69787da8f796525
     '@noeldemartin/utils':
       specifier: next
-      version: 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0
+      version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d
     '@noeldemartin/vite-plus-config':
       specifier: next
       version: 0.0.0-next.a63f291ececfa309f6162e2d737528daeb2941b2
@@ -246,7 +246,7 @@ importers:
         version: 0.0.0-next.5d67e11a4cb4ac73d4111d3ef69787da8f796525(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/vite-plus-config':
         specifier: 'catalog:'
         version: 0.0.0-next.a63f291ececfa309f6162e2d737528daeb2941b2(vite-plus@1.10.0(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(@vitest/ui@5.1.2)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))
@@ -297,7 +297,7 @@ importers:
     dependencies:
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
       idb:
         specifier: ^8.0.2
         version: 8.0.4
@@ -331,7 +331,7 @@ importers:
         version: 0.6.1-next.a57c6e59cfb4ba9d9782a09556ec929a525cd31e(@noeldemartin/testing@0.0.0-next.5d67e11a4cb4ac73d4111d3ef69787da8f796525(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3)))(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types':
         specifier: 'catalog:'
         version: 2.0.1
@@ -377,7 +377,7 @@ importers:
         version: 0.6.1-next.a079a8783e4a4a7344cadcc438ce272403993a35(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types':
         specifier: 'catalog:'
         version: 2.0.1
@@ -929,8 +929,8 @@ packages:
     peerDependencies:
       vitest: 5.1.2
 
-  '@noeldemartin/utils@0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0':
-    resolution: {integrity: sha512-incriTIqzNjrIDZJvgZZXc/Po8Yq/FG7uxPQmkfS4QzQMKo4gVby/3AI90uYMD5w/Tr6BDMVXtZxE8Z2ahyBVg==}
+  '@noeldemartin/utils@0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d':
+    resolution: {integrity: sha512-aP9tVNB6RzYDwVtdkZf6hXCCBV5/xt1RJv72Jx2inIm2siNPGRbgAk1Ec4b8e4MC1J+ovyH6WkCtggFS4m4BJw==}
     peerDependencies:
       vue: '>=3.5.0'
     peerDependenciesMeta:
@@ -1512,15 +1512,15 @@ packages:
   '@shikijs/core@2.5.0':
     resolution: {integrity: sha512-uu/8RExTKtavlpH7XqnVYBrfBkUc20ngXiX9NSrBhOVZYv/7XQRKUyhtkeflY5QsxC0GbJThCerruZfsUaSldg==}
 
-  '@shikijs/core@4.6.1':
-    resolution: {integrity: sha512-uYEPnOiM5pR40dS6J1GpG3iL36M3VW884FTArGwI9rDqo9rYcEVyHhNHxiXVh/z0K3kcUC/m3cBVlQtzGCO/Ig==}
+  '@shikijs/core@4.7.0':
+    resolution: {integrity: sha512-LY5M40iN+rAtwBhXewR1b+GegZRdk1wz58uGd8vP1cWcP1IBrCLKA9VcbKIBquiC1lwll18crWKNZkz64ZkEUQ==}
     engines: {node: '>=20'}
 
   '@shikijs/engine-javascript@2.5.0':
     resolution: {integrity: sha512-VjnOpnQf8WuCEZtNUdjjwGUbtAVKuZkVQ/5cHy/tojVVRIRtlWMYVjyWhxOmIq05AlSOv72z7hRNRGVBgQOl0w==}
 
-  '@shikijs/engine-javascript@4.6.1':
-    resolution: {integrity: sha512-d7Vncc6tOchNie/VwtPpGZwQkG3JObZssJW0Hx9/0aPYYxmYCHznV5nwr8UkYOIDqBcPgAluLQyVlvPnJCSpaQ==}
+  '@shikijs/engine-javascript@4.7.0':
+    resolution: {integrity: sha512-FTtzvVU53h7uD1p+Tf4YUtFntBhUs0PstVkliFLwaJBahymgY/zNrFvM+myYLhWgfQjJC4qbRxqxX1AOY7gs9w==}
     engines: {node: '>=20'}
 
   '@shikijs/engine-oniguruma@2.5.0':
@@ -1529,8 +1529,8 @@ packages:
   '@shikijs/engine-oniguruma@3.23.0':
     resolution: {integrity: sha512-1nWINwKXxKKLqPibT5f4pAFLej9oZzQTsby8942OTlsJzOBZ0MWKiwzMsd+jhzu8YPCHAswGnnN1YtQfirL35g==}
 
-  '@shikijs/engine-oniguruma@4.6.1':
-    resolution: {integrity: sha512-wunjYWBE9BPCWoGzS/kKFBJ9u0sX1a9nnxngZVXqvkF4/VwYwNmeBGxGKh329jNW6Y1U1B5mNyySedWVMPIPbA==}
+  '@shikijs/engine-oniguruma@4.7.0':
+    resolution: {integrity: sha512-OFd7gZPL9q4LNJSVnLV8KsXtY73yRr4uaEdVA0mrkT0ZYldeLddm/pZJ5vX+W9cSSvSokmzcrayMrKvvfacvpA==}
     engines: {node: '>=20'}
 
   '@shikijs/langs@2.5.0':
@@ -1539,12 +1539,12 @@ packages:
   '@shikijs/langs@3.23.0':
     resolution: {integrity: sha512-2Ep4W3Re5aB1/62RSYQInK9mM3HsLeB91cHqznAJMuylqjzNVAVCMnNWRHFtcNHXsoNRayP9z1qj4Sq3nMqYXg==}
 
-  '@shikijs/langs@4.6.1':
-    resolution: {integrity: sha512-i03/MF+GCF4BlafJuojpJEcq6oDXNSRJ3BECJbts/C+s/EZG7m/T76RVxzOZloiKgxLyEt4pmfOvXgl2fJno7Q==}
+  '@shikijs/langs@4.7.0':
+    resolution: {integrity: sha512-MS2xZT7AIt7rT2CWCPEcamTnEt/rhOWs/gXUG2ZGJaZ3zJ1pJ5WkCj9t3AahePrgqoWa3Zrz2ck3GQTaBddkXw==}
     engines: {node: '>=20'}
 
-  '@shikijs/primitive@4.6.1':
-    resolution: {integrity: sha512-iOKuil68JfiDNmdbPojpOCv0tuznlJVy2vQJv5RBrREw7mpQIedcvzMLjk+kWoHzIor80Xqq2BEv30QFnhc4fQ==}
+  '@shikijs/primitive@4.7.0':
+    resolution: {integrity: sha512-hB1iE4ewiu/2J7TPnXoFq0p2gShaFwmD8o66or4OqO5Z6Fl7L9815o6OJcyTRXom8Pz51a4VMEuVeBCkOpUyDg==}
     engines: {node: '>=20'}
 
   '@shikijs/themes@2.5.0':
@@ -1553,15 +1553,15 @@ packages:
   '@shikijs/themes@3.23.0':
     resolution: {integrity: sha512-5qySYa1ZgAT18HR/ypENL9cUSGOeI2x+4IvYJu4JgVJdizn6kG4ia5Q1jDEOi7gTbN4RbuYtmHh0W3eccOrjMA==}
 
-  '@shikijs/themes@4.6.1':
-    resolution: {integrity: sha512-o2HwYlLvvxmVug8UGrCTrMhgRhNSya393fgH5gZR2KKthhAUCmTHmUdME/qIGtSKlmWCtyoi8CCTjtpFEdTJJA==}
+  '@shikijs/themes@4.7.0':
+    resolution: {integrity: sha512-p9h0dbowWetA6MU+hmGD6MaP+cXxdeVYC6W/jXoyir6DNcd4kVg0RGiA0+fEcNeqpQMONCs0UoKhvuYCldZ4mA==}
     engines: {node: '>=20'}
 
   '@shikijs/transformers@2.5.0':
     resolution: {integrity: sha512-SI494W5X60CaUwgi8u4q4m4s3YAFSxln3tzNjOSYqq54wlVgz0/NbbXEb3mdLbqMBztcmS7bVTaEd2w0qMmfeg==}
 
-  '@shikijs/transformers@4.6.1':
-    resolution: {integrity: sha512-jV7tp1xu0LDI3AXDCU8UVV+6+e9HCY2hso2KxtLbDo66xePxiYa3SxIQ2UAw7DtkYW588bZ8P1by13fx/GBRZQ==}
+  '@shikijs/transformers@4.7.0':
+    resolution: {integrity: sha512-zWEjIu4RIKnVtk/81wHmHMLT3KX4twsR8RyIyqQpdBAMv1UL2VzqW4T+GrRBhTaWmRhyrfEf8uNh7LTybrf3Fg==}
     engines: {node: '>=20'}
 
   '@shikijs/types@2.5.0':
@@ -1570,8 +1570,8 @@ packages:
   '@shikijs/types@3.23.0':
     resolution: {integrity: sha512-3JZ5HXOZfYjsYSk0yPwBrkupyYSLpAE26Qc0HLghhZNGTZg/SKxXIIgoxOpmmeQP0RRSDJTk1/vPfw9tbw+jSQ==}
 
-  '@shikijs/types@4.6.1':
-    resolution: {integrity: sha512-0YTw9HSOBrPd+z8JzPr/z5HUWd8MqDDnud3zPtovcjtn+qxdEr03eWNRIN63PFDPZHfWeDEsi1J8r15LuENaPA==}
+  '@shikijs/types@4.7.0':
+    resolution: {integrity: sha512-h5pChQb6WeJnEC6GmHArQdMTO95AO15pvBwz98Aafru6wcuik3AEC65VyIdImVEO628ctOyMQFdBkL+eHsicOg==}
     engines: {node: '>=20'}
 
   '@shikijs/vscode-textmate@10.1.0':
@@ -2742,8 +2742,8 @@ packages:
   lodash-es@4.18.1:
     resolution: {integrity: sha512-J8xewKD/Gk22OZbhpOVSwcs60zhd95ESDwezOFuA3/099925PdHJ7OFHNTGtajL3AlZkykD32HykiMo+BIBI8A==}
 
-  lru-cache@11.6.3:
-    resolution: {integrity: sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==}
+  lru-cache@11.6.6:
+    resolution: {integrity: sha512-Heyr7jU6mBSH7OHibrSrq9YqnGbWmIoYpJgGwhht+5bKBRHK1yPNf/OFk+1MnWTewID1IoALBqctcte5zvu/Kw==}
     engines: {node: 20 || >=22}
 
   lru-cache@6.0.0:
@@ -2760,8 +2760,8 @@ packages:
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
-  magic-string@1.5.1:
-    resolution: {integrity: sha512-moag5MKy0yEu7j9XCuhob2sKCCnflNEAS3hIDi1Pra8zmU+V+A2rLXYzIvibdYWyAXW6ZPhYBMcgGsweR+uEWA==}
+  magic-string@1.5.2:
+    resolution: {integrity: sha512-2qRBu+k3e4ZLm5+37y3SCuyZTKnb0wu+yl31AHzCOS18Ys4KU4KRhcVb07LEGwiU7biGuHR1Bc6bWlovOUByaA==}
 
   mark.js@8.11.1:
     resolution: {integrity: sha512-1I+1qpDt4idfgLQG+BNWmrqku+7/2bi5nLf4YwF8y8zXvmfiTBY3PV3ZibfrjBueCByROpuBjLLFCajqkgYoLQ==}
@@ -3057,8 +3057,8 @@ packages:
   shiki@2.5.0:
     resolution: {integrity: sha512-mI//trrsaiCIPsja5CNfsyNOqgAZUb6VpJA+340toL42UpzQlXpwRV9nch69X6gaUxrr9kaOOa6e3y3uAkGFxQ==}
 
-  shiki@4.6.1:
-    resolution: {integrity: sha512-5DTMpgkOtBExDcBueXJZ/KcJ9CJtmrlg43cRn/5NMpAHqVfArgwFWatKpG4aJw48t3lv+/8edZ/i/ieYpzaIRA==}
+  shiki@4.7.0:
+    resolution: {integrity: sha512-qdBKhmB4e61aXnz7u+FG/JwE4qOhv6O+ebisrIxCyu0eCaH3yZGmm20lgUltIOeY+JKUPNXNs5vic2kyLwfexA==}
     engines: {node: '>=20'}
 
   sirv@3.0.2:
@@ -3535,7 +3535,7 @@ snapshots:
       '@loaderkit/resolve': 1.0.7
       cjs-module-lexer: 1.4.3
       fflate: 0.8.4
-      lru-cache: 11.6.3
+      lru-cache: 11.6.6
       semver: 7.8.6
       typescript: 5.6.1-rc
       validate-npm-package-name: 5.0.1
@@ -3880,7 +3880,7 @@ snapshots:
 
   '@noeldemartin/solid-utils@0.6.1-next.a079a8783e4a4a7344cadcc438ce272403993a35(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
-      '@noeldemartin/utils': 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))
+      '@noeldemartin/utils': 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types': 2.0.1
       jsonld: 9.0.0
       n3: 1.26.0
@@ -3892,7 +3892,7 @@ snapshots:
 
   '@noeldemartin/solid-utils@0.6.1-next.a57c6e59cfb4ba9d9782a09556ec929a525cd31e(@noeldemartin/testing@0.0.0-next.5d67e11a4cb4ac73d4111d3ef69787da8f796525(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3)))(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
-      '@noeldemartin/utils': 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))
+      '@noeldemartin/utils': 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types': 2.0.1
       jsonld: 9.0.0
       n3: 1.26.0
@@ -3906,12 +3906,12 @@ snapshots:
   '@noeldemartin/testing@0.0.0-next.5d67e11a4cb4ac73d4111d3ef69787da8f796525(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@noeldemartin/faker': 7.6.0
-      '@noeldemartin/utils': 0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))
+      '@noeldemartin/utils': 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
       vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))
     transitivePeerDependencies:
       - vue
 
-  '@noeldemartin/utils@0.8.0-next.6c7683aa426c101a1a2eb89ac6bd8ec9d0b53ef0(vue@3.5.48(typescript@6.0.3))':
+  '@noeldemartin/utils@0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       idb: 8.0.4
     optionalDependencies:
@@ -4225,10 +4225,10 @@ snapshots:
       '@types/hast': 3.0.5
       hast-util-to-html: 9.0.7
 
-  '@shikijs/core@4.6.1':
+  '@shikijs/core@4.7.0':
     dependencies:
-      '@shikijs/primitive': 4.6.1
-      '@shikijs/types': 4.6.1
+      '@shikijs/primitive': 4.7.0
+      '@shikijs/types': 4.7.0
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
       hast-util-to-html: 9.0.7
@@ -4239,9 +4239,9 @@ snapshots:
       '@shikijs/vscode-textmate': 10.1.0
       oniguruma-to-es: 3.1.1
 
-  '@shikijs/engine-javascript@4.6.1':
+  '@shikijs/engine-javascript@4.7.0':
     dependencies:
-      '@shikijs/types': 4.6.1
+      '@shikijs/types': 4.7.0
       '@shikijs/vscode-textmate': 10.1.0
       oniguruma-to-es: 4.3.6
 
@@ -4255,9 +4255,9 @@ snapshots:
       '@shikijs/types': 3.23.0
       '@shikijs/vscode-textmate': 10.1.0
 
-  '@shikijs/engine-oniguruma@4.6.1':
+  '@shikijs/engine-oniguruma@4.7.0':
     dependencies:
-      '@shikijs/types': 4.6.1
+      '@shikijs/types': 4.7.0
       '@shikijs/vscode-textmate': 10.1.0
 
   '@shikijs/langs@2.5.0':
@@ -4268,13 +4268,13 @@ snapshots:
     dependencies:
       '@shikijs/types': 3.23.0
 
-  '@shikijs/langs@4.6.1':
+  '@shikijs/langs@4.7.0':
     dependencies:
-      '@shikijs/types': 4.6.1
+      '@shikijs/types': 4.7.0
 
-  '@shikijs/primitive@4.6.1':
+  '@shikijs/primitive@4.7.0':
     dependencies:
-      '@shikijs/types': 4.6.1
+      '@shikijs/types': 4.7.0
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
@@ -4286,19 +4286,19 @@ snapshots:
     dependencies:
       '@shikijs/types': 3.23.0
 
-  '@shikijs/themes@4.6.1':
+  '@shikijs/themes@4.7.0':
     dependencies:
-      '@shikijs/types': 4.6.1
+      '@shikijs/types': 4.7.0
 
   '@shikijs/transformers@2.5.0':
     dependencies:
       '@shikijs/core': 2.5.0
       '@shikijs/types': 2.5.0
 
-  '@shikijs/transformers@4.6.1':
+  '@shikijs/transformers@4.7.0':
     dependencies:
-      '@shikijs/core': 4.6.1
-      '@shikijs/types': 4.6.1
+      '@shikijs/core': 4.7.0
+      '@shikijs/types': 4.7.0
 
   '@shikijs/types@2.5.0':
     dependencies:
@@ -4310,7 +4310,7 @@ snapshots:
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
-  '@shikijs/types@4.6.1':
+  '@shikijs/types@4.7.0':
     dependencies:
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
@@ -4566,7 +4566,7 @@ snapshots:
       '@vitest/mocker': 5.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))
       '@vitest/ui': 5.1.2(vitest@5.1.2)
       '@vitest/utils': 5.1.2
-      magic-string: 1.5.1
+      magic-string: 1.5.2
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.1
@@ -4583,7 +4583,7 @@ snapshots:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
-      magic-string: 1.5.1
+      magic-string: 1.5.2
     optionalDependencies:
       vite: '@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1)'
 
@@ -4595,7 +4595,7 @@ snapshots:
     dependencies:
       '@vitest/pretty-format': 5.1.2
       '@vitest/utils': 5.1.2
-      magic-string: 1.5.1
+      magic-string: 1.5.2
       pathe: 2.0.3
 
   '@vitest/spy@5.1.2': {}
@@ -5377,7 +5377,7 @@ snapshots:
 
   lodash-es@4.18.1: {}
 
-  lru-cache@11.6.3: {}
+  lru-cache@11.6.6: {}
 
   lru-cache@6.0.0:
     dependencies:
@@ -5391,7 +5391,7 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  magic-string@1.5.1:
+  magic-string@1.5.2:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -5785,14 +5785,14 @@ snapshots:
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
-  shiki@4.6.1:
+  shiki@4.7.0:
     dependencies:
-      '@shikijs/core': 4.6.1
-      '@shikijs/engine-javascript': 4.6.1
-      '@shikijs/engine-oniguruma': 4.6.1
-      '@shikijs/langs': 4.6.1
-      '@shikijs/themes': 4.6.1
-      '@shikijs/types': 4.6.1
+      '@shikijs/core': 4.7.0
+      '@shikijs/engine-javascript': 4.7.0
+      '@shikijs/engine-oniguruma': 4.7.0
+      '@shikijs/langs': 4.7.0
+      '@shikijs/themes': 4.7.0
+      '@shikijs/types': 4.7.0
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
@@ -6076,7 +6076,7 @@ snapshots:
       '@docsearch/js': 4.7.1
       '@docsearch/sidepanel-js': 4.7.1
       '@iconify-json/simple-icons': 1.2.107
-      '@shikijs/transformers': 4.6.1
+      '@shikijs/transformers': 4.7.0
       '@types/markdown-it': 14.2.0
       '@vitejs/plugin-vue': 6.1.2(@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))(vue@3.5.48(typescript@6.0.3))
       '@vue/devtools-api': 8.2.1
@@ -6086,7 +6086,7 @@ snapshots:
       focus-trap: 8.2.6
       mark.js: 8.11.1
       minisearch: 7.2.0
-      shiki: 4.6.1
+      shiki: 4.7.0
       vite: '@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1)'
       vue: 3.5.48(typescript@6.0.3)
     optionalDependencies:
@@ -6132,7 +6132,7 @@ snapshots:
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
-      magic-string: 1.5.1
+      magic-string: 1.5.2
       obug: 3.0.0
       picomatch: 4.0.7
       std-env: 4.3.0

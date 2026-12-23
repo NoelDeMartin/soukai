@@ -94,6 +94,16 @@ export default abstract class LocalEngine extends Engine<
         return this.localEngineListeners;
     }
 
+    public invalidateCaches(): void {
+        this.operationDatesCache = new Map();
+    }
+
+    public async refreshFromStorage(): Promise<void> {
+        this.invalidateCaches();
+
+        await this.emitLocalChangesUpdated();
+    }
+
     public abstract getContainerUrls(): Promise<string[]>;
 
     public abstract dropContainers(containerUrls: string[] | RegExp): Promise<void>;

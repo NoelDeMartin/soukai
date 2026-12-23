@@ -63,7 +63,7 @@ export default abstract class Job<
     }
 
     public async cancel(): Promise<void> {
-        this._cancelled = new PromisedValue();
+        this._cancelled ??= new PromisedValue();
 
         await this._cancelled;
     }

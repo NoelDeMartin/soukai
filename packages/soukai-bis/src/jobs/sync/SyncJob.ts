@@ -1,6 +1,7 @@
 import { NetworkRequestFailed, SolidDocument, UnsuccessfulNetworkRequest } from '@noeldemartin/solid-utils';
 import type { SolidResponse, CompleteSolidUserProfile } from '@noeldemartin/solid-utils';
 import {
+    PromisedValue,
     Semaphore,
     arrayGroupBy,
     arrayFilter,
@@ -8,10 +9,12 @@ import {
     isInstanceOf,
     isTruthy,
     objectFromEntries,
+    objectWithout,
     parseDate,
     required,
     round,
     silenced,
+    toError,
     urlRoute,
     weakMemo,
 } from '@noeldemartin/utils';
@@ -36,7 +39,7 @@ import type {
 import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourceOperation';
 import type EngineOperation from 'soukai-bis/engines/operations/EngineOperation';
 import type SolidEngine from 'soukai-bis/engines/SolidEngine';
-import { getEngine, getRemoteEngine } from 'soukai-bis/engines/state';
+import { getEngine, getRemoteEngine, requireLocalEngine } from 'soukai-bis/engines/state';
 import { isLocalEngine, isSolidEngine } from 'soukai-bis/engines/utils';
 import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
 import DocumentNotFoundError from 'soukai-bis/errors/DocumentNotFoundError';
@@ -113,6 +116,7 @@ import type {
     ModelsRegisteredEvent,
     ModelsRegistrationFailedEvent,
 } from './concerns/registrations';
+import type { SyncJobRunner, SyncJobRunnerResult } from './SyncJobRunner';
 
 export type { ResourceConflict, ResourceConflictResolution, ResourceConflictType } from './concerns/deletions';
 export { FilesSyncStrategies } from './concerns/files';
@@ -161,6 +165,7 @@ export interface SyncJobConfig {
     createPublicTypeIndex?(): Promise<TypeIndex>;
     createPrivateTypeIndex?(): Promise<TypeIndex>;
     resolveConflict?(conflict: SyncConflict): Promise<SyncConflictResolution>;
+    runner?: SyncJobRunner;
 }
 
 export interface SyncJobStatus extends JobStatus {
@@ -255,6 +260,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
     private pulledFiles = new Map<string, PulledFiles>();
     private pulledFileUrls = new Set<string>();
     private updatedDocumentUrls = new Set<string>();
+    private runnerAbortController: AbortController | null = null;
+    private runnerProgress: number | null = null;
 
     declare private localEngine: LocalEngine;
     declare private remoteEngine: SolidEngine;
@@ -304,7 +311,19 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         return this.config.lastModifiedTolerance ?? DEFAULT_LAST_MODIFIED_TOLERANCE;
     }
 
+    public override async cancel(): Promise<void> {
+        const cancelled = super.cancel();
+
+        this.runnerAbortController?.abort();
+
+        await cancelled.catch(() => undefined);
+    }
+
     protected async run(): Promise<SyncJobResult> {
+        if (this.config.runner) {
+            return this.runWithRunner(this.config.runner);
+        }
+
         this.prepareEngines();
 
         try {
@@ -316,6 +335,89 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         } finally {
             await this.finish();
         }
+
+        return this.getResult();
+    }
+
+    private async runWithRunner(runner: SyncJobRunner): Promise<SyncJobResult> {
+        const localEngine = requireLocalEngine();
+        const abortController = new AbortController();
+        let result: SyncJobRunnerResult;
+
+        this.runnerAbortController = abortController;
+
+        if (this.cancellationRequested) {
+            abortController.abort();
+        }
+
+        try {
+            result = await runner.run({
+                config: objectWithout(this.config, ['runner']),
+                signal: abortController.signal,
+                emit: async (event, ...payload) => {
+                    localEngine.invalidateCaches();
+
+                    if (event === 'onDocumentFailed' || event === 'onFileFailed') {
+                        const type = event === 'onDocumentFailed' ? 'document' : 'file';
+                        const [failure] = payload as [DocumentFailedEvent | FileFailedEvent];
+
+                        this.trackFailure(type, failure);
+
+                        await this.emitErrorEvent(type, failure);
+
+                        return;
+                    }
+
+                    await this._listeners.emit(event, ...(payload as never));
+                },
+                updateProgress: async (progress) => {
+                    this.runnerProgress = progress;
+
+                    await this.updateProgress();
+                },
+                refreshLocalChanges: () => localEngine.refreshFromStorage(),
+            });
+        } catch (error) {
+            if (error instanceof JobCancelledError) {
+                const partialResult = error.result as Partial<SyncJobResult> | undefined;
+
+                partialResult?.syncedDocumentUrls?.forEach((url) => this.syncedDocumentUrls.add(url));
+                partialResult?.syncedFileUrls?.forEach((url) => this.syncedFileUrls.add(url));
+
+                this._cancelled ??= new PromisedValue();
+
+                this.assertNotCancelled(this.getResult());
+            }
+
+            if (this._cancelled && !this._cancelled.isSettled()) {
+                this._cancelled.reject(toError(error));
+            }
+
+            throw error;
+        } finally {
+            this.runnerAbortController = null;
+
+            await silenced(localEngine.refreshFromStorage());
+        }
+
+        result.syncedDocumentUrls.forEach((url) => this.syncedDocumentUrls.add(url));
+        result.syncedFileUrls.forEach((url) => this.syncedFileUrls.add(url));
+
+        if (result.error !== undefined) {
+            if (this._cancelled && !this._cancelled.isSettled()) {
+                this._cancelled.reject(toError(result.error));
+            }
+
+            throw result.error;
+        }
+
+        if (result.cancelled) {
+            this._cancelled ??= new PromisedValue();
+
+            this.assertNotCancelled(this.getResult());
+        }
+
+        this.runnerProgress = 1;
 
         return this.getResult();
     }
@@ -441,6 +543,10 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         status ??= this.status;
 
         const syncStatus = status as SyncJobStatus;
+
+        if (syncStatus.root && this.runnerProgress !== null) {
+            return this.runnerProgress;
+        }
 
         if (syncStatus.root) {
             const [remoteDocumentsProgress, localDocumentsProgress, downloadProgress] = syncStatus.children.map(
@@ -2258,13 +2364,8 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
         }
 
         const isExternal = this.isExternal(url);
-        const failures = type === 'document' ? this.failedDocuments : this.failedFiles;
 
-        addSyncFailure(failures, url, error);
-
-        if (!this._listeners.hasListeners(FAILURE_EVENTS[type])) {
-            warnSyncFailure(type, url, error, isExternal);
-        }
+        this.trackFailure(type, { url, error, isExternal });
 
         const tooManyErrorsError = this.getTooManyErrorsError(isExternal);
 
@@ -2272,6 +2373,17 @@ export default class SyncJob extends Job<SyncJobResult, SyncJobResult, SyncJobSt
 
         if (tooManyErrorsError) {
             throw tooManyErrorsError;
+        }
+    }
+
+    private trackFailure(
+        type: SyncFailureType,
+        { url, error, isExternal }: DocumentFailedEvent | FileFailedEvent,
+    ): void {
+        addSyncFailure(type === 'document' ? this.failedDocuments : this.failedFiles, url, error);
+
+        if (!this._listeners.hasListeners(FAILURE_EVENTS[type])) {
+            warnSyncFailure(type, url, error, isExternal);
         }
     }
 

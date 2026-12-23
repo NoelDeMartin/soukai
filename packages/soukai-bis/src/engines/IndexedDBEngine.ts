@@ -542,6 +542,12 @@ export default class IndexedDBEngine extends LocalEngine {
         await SoukaiIndexedDB.close();
     }
 
+    public override invalidateCaches(): void {
+        super.invalidateCaches();
+
+        this.containersIndexCache = null;
+    }
+
     public async clear(): Promise<void> {
         await this.close();
         await SoukaiIndexedDB.clear();

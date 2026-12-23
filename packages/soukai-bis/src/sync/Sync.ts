@@ -25,6 +25,7 @@ import {
 } from 'soukai-bis/jobs/sync/sources';
 import type { SyncSource } from 'soukai-bis/jobs/sync/sources';
 import type { SyncApplicationModel } from 'soukai-bis/jobs/sync/SyncJob';
+import type { SyncJobRunner } from 'soukai-bis/jobs/sync/SyncJobRunner';
 import { isSameOrDescendantUrl } from 'soukai-bis/lib/internals/urls';
 import { isCoreModel } from 'soukai-bis/models/core';
 import { trackLocalChanges, stopTrackingLocalChanges } from 'soukai-bis/models/local-changes';
@@ -62,6 +63,7 @@ export interface SyncBootConfig {
     storageProvider: SyncStorageProvider;
     models?: SyncApplicationModel[];
     fixMalformedAttributes?: boolean;
+    jobRunner?: SyncJobRunner;
 }
 
 export class SyncService {
@@ -74,6 +76,7 @@ export class SyncService {
     private _setupPhase: SyncSetupPhase | null = null;
     private _setupPaused = false;
     private _setupContainerUrls: SetupContainerUrls | null = null;
+    private _jobRunner: SyncJobRunner | null = null;
     private _containerUrls: Record<string, ModelContainerUrls> = {};
     private _sources: SyncSource[] = [];
     private _localContainerUrls = new Map<ModelConstructor, string>();
@@ -101,6 +104,10 @@ export class SyncService {
 
     public get fixMalformedAttributes(): boolean {
         return this._fixMalformedAttributes;
+    }
+
+    public get jobRunner(): SyncJobRunner | null {
+        return this._jobRunner;
     }
 
     public get status(): SyncStatus {
@@ -199,6 +206,7 @@ export class SyncService {
         this._storageProvider = config.storageProvider;
         this._models = config.models ? [...config.models] : getSyncApplicationModels();
         this._fixMalformedAttributes = config.fixMalformedAttributes ?? false;
+        this._jobRunner = config.jobRunner ?? null;
         this._setupPhase = persistedState.setupPhase;
         this._setupPaused = persistedState.setupPaused;
         this._setupContainerUrls = persistedState.setupContainerUrls ? { ...persistedState.setupContainerUrls } : null;

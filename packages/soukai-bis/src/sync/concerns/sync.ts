@@ -64,6 +64,7 @@ function getJobConfig(session: SyncSession, typeIndexes: SyncTypeIndexes): SyncJ
         createPrivateTypeIndex: profileManager.createPrivateTypeIndex?.bind(profileManager),
         resolveConflict: config.resolveConflict?.bind(config),
         applicationModels: models,
+        runner: service.jobRunner ?? undefined,
     };
 }
 
@@ -76,7 +77,13 @@ async function runJob(
 
     job.listeners.add({
         onModelsRegistered: (event) => {
-            result.typeIndexes.includes(event.typeIndex) || result.typeIndexes.push(event.typeIndex);
+            const index = result.typeIndexes.findIndex((typeIndex) => typeIndex.url === event.typeIndex.url);
+
+            if (index === -1) {
+                result.typeIndexes.push(event.typeIndex);
+            } else {
+                result.typeIndexes[index] = event.typeIndex;
+            }
 
             return invaded(session).emit('onModelsRegistered', event);
         },

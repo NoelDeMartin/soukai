@@ -3,6 +3,7 @@ import type { CompleteSolidUserProfile } from '@noeldemartin/solid-utils';
 import { FakeResponse, FakeServer } from '@noeldemartin/testing';
 import { arrayUnique } from '@noeldemartin/utils';
 import type InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
+import type LocalEngine from 'soukai-bis/engines/LocalEngine';
 import type { ResourceLocalChanges } from 'soukai-bis/engines/LocalEngine';
 import type { SyncJobConfig } from 'soukai-bis/jobs/sync/SyncJob';
 import TypeIndex from 'soukai-bis/models/interop/TypeIndex';
@@ -60,9 +61,9 @@ export function fakeTypeIndex(url: string, registrations: TypeRegistration[] = [
 }
 
 export async function createUnsyncedDocument(
-    localEngine: InMemoryEngine,
+    localEngine: LocalEngine,
     url: string,
-    contents: Parameters<InMemoryEngine['createDocument']>[1],
+    contents: Parameters<LocalEngine['createDocument']>[1],
 ): Promise<void> {
     const document = await localEngine.createDocument(url, contents);
     const resourceUrls = arrayUnique(
