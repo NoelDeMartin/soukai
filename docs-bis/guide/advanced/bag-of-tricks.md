@@ -100,6 +100,35 @@ const jsonld = await recipe.toJsonLD({
 });
 ```
 
+If you'd rather get a tree than a flat list of resources, pass `framed: true`. The result starts at the model, uses compact property names, and embeds related models from the same document under the name of their relation (or the RDF property, for `belongsTo*` relations):
+
+```ts
+const jsonld = await movie.toJsonLD({
+    framed: true,
+    ids: false,
+    timestamps: false,
+    history: false,
+});
+
+// {
+//     '@context': {
+//         '@vocab': 'https://schema.org/',
+//         'action': { '@reverse': 'object' },
+//     },
+//     '@type': 'Movie',
+//     'name': 'Spirited Away',
+//     'action': {
+//         '@type': 'WatchAction',
+//         'startTime': {
+//             '@type': 'http://www.w3.org/2001/XMLSchema#dateTime',
+//             '@value': '2020-01-01T00:00:00.000Z',
+//         },
+//     },
+// }
+```
+
+Models that appear more than once are only embedded the first time, and referenced by `@id` everywhere else. Models from the same document that aren't linked with the exported model are listed under `@included`.
+
 To go the other way around, there are four static entry points for the different RDF representations:
 
 - `Model.fromRDF(quads)` — from an array of RDF/JS quads

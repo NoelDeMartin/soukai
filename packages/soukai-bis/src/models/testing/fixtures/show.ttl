@@ -1,0 +1,120 @@
+@prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
+@prefix schema: <https://schema.org/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# Show (renamed)
+<#it>
+    a schema:TVSeries ;
+    schema:name "Breaking Bad" ;
+    schema:containsSeason <#season-1>, <#season-2> .
+
+<#it-metadata>
+    a crdt:Metadata ;
+    crdt:resource <#it> ;
+    crdt:createdAt "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:updatedAt "2020-01-02T00:00:00.000Z"^^xsd:dateTime .
+
+<#it-operation-1>
+    a crdt:SetPropertyOperation ;
+    crdt:resource <#it> ;
+    crdt:date "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:property schema:name ;
+    crdt:value "Braking Bad" .
+
+<#it-operation-2>
+    a crdt:SetPropertyOperation ;
+    crdt:resource <#it> ;
+    crdt:date "2020-01-02T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:property schema:name ;
+    crdt:value "Breaking Bad" .
+
+# Season 1 (renamed)
+<#season-1>
+    a schema:TVSeason ;
+    schema:name "Season One" .
+
+<#season-1-metadata>
+    a crdt:Metadata ;
+    crdt:resource <#season-1> ;
+    crdt:createdAt "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:updatedAt "2020-01-02T00:00:00.000Z"^^xsd:dateTime .
+
+<#season-1-operation-1>
+    a crdt:SetPropertyOperation ;
+    crdt:resource <#season-1> ;
+    crdt:date "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:property schema:name ;
+    crdt:value "Season 1" .
+
+<#season-1-operation-2>
+    a crdt:SetPropertyOperation ;
+    crdt:resource <#season-1> ;
+    crdt:date "2020-01-02T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:property schema:name ;
+    crdt:value "Season One" .
+
+# Season 1, episode 1 (renamed and watched)
+<#s1e1>
+    a schema:TVEpisode ;
+    schema:name "Pilot" ;
+    schema:partOfSeason <#season-1> .
+
+<#s1e1-metadata>
+    a crdt:Metadata ;
+    crdt:resource <#s1e1> ;
+    crdt:createdAt "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:updatedAt "2020-01-02T00:00:00.000Z"^^xsd:dateTime .
+
+<#s1e1-operation-1>
+    a crdt:SetPropertyOperation ;
+    crdt:resource <#s1e1> ;
+    crdt:date "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:property schema:name ;
+    crdt:value "Episode 1" .
+
+<#s1e1-operation-2>
+    a crdt:SetPropertyOperation ;
+    crdt:resource <#s1e1> ;
+    crdt:date "2020-01-02T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:property schema:name ;
+    crdt:value "Pilot" .
+
+<#s1e1-watched>
+    a schema:WatchAction ;
+    schema:object <#s1e1> ;
+    schema:startTime "2020-01-02T00:00:00.000Z"^^xsd:dateTime .
+
+<#s1e1-watched-metadata>
+    a crdt:Metadata ;
+    crdt:resource <#s1e1-watched> ;
+    crdt:createdAt "2020-01-02T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:updatedAt "2020-01-02T00:00:00.000Z"^^xsd:dateTime .
+
+# Season 1, episode 2 (never modified)
+<#s1e2>
+    a schema:TVEpisode ;
+    schema:name "Cat's in the Bag..." ;
+    schema:partOfSeason <#season-1> .
+
+<#s1e2-metadata>
+    a crdt:Metadata ;
+    crdt:resource <#s1e2> ;
+    crdt:createdAt "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:updatedAt "2020-01-01T00:00:00.000Z"^^xsd:dateTime .
+
+# Season 2 (never modified)
+<#season-2>
+    a schema:TVSeason ;
+    schema:name "Season 2" .
+
+<#season-2-metadata>
+    a crdt:Metadata ;
+    crdt:resource <#season-2> ;
+    crdt:createdAt "2020-01-01T00:00:00.000Z"^^xsd:dateTime ;
+    crdt:updatedAt "2020-01-01T00:00:00.000Z"^^xsd:dateTime .
+
+# Season 2, episode 1 (without metadata)
+<#s2e1>
+    a schema:TVEpisode ;
+    schema:name "Seven Thirty-Seven" ;
+    schema:partOfSeason <#season-2> .

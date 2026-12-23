@@ -1,13 +1,11 @@
-import { isJsonLDGraph, turtleToQuads } from '@noeldemartin/solid-utils';
+import { turtleToQuads } from '@noeldemartin/solid-utils';
 import { FakeResponse, FakeServer, fakeDocumentUrl, fakeResourceUrl } from '@noeldemartin/testing';
 import { required } from '@noeldemartin/utils';
-import type { Quad } from '@rdfjs/types';
 import InMemoryEngine from 'soukai-bis/engines/InMemoryEngine';
 import SolidEngine from 'soukai-bis/engines/SolidEngine';
 import { setEngine, setRemoteEngine } from 'soukai-bis/engines/state';
 import InvalidAttributesError from 'soukai-bis/errors/InvalidAttributesError';
 import InvalidModelDefinitionError from 'soukai-bis/errors/InvalidModelDefinitionError';
-import { CRDT_CREATED_AT, CRDT_DATE, XSD_DATE_TIME } from 'soukai-bis/lib/internals/rdf';
 import { getSchema } from 'soukai-bis/models/internals/model';
 import { stopTrackingLocalChanges, trackLocalChanges } from 'soukai-bis/models/local-changes';
 import Animal from 'soukai-bis/testing/stubs/Animal';
@@ -22,7 +20,7 @@ import type { ModelConstructorOptions } from './Model';
 import { bootModels } from './registry';
 import { belongsToOne } from './relations/utils/fluent';
 import { TimestampFields, defineSchema } from './schema';
-import type { ModelWithTimestamps, ModelWithUrl } from './types';
+import type { ModelWithTimestamps } from './types';
 
 describe('Model', () => {
     const typeIndexUrl = 'https://alice.example/settings/privateTypeIndex';
@@ -90,104 +88,6 @@ describe('Model', () => {
             '@type': 'http://www.w3.org/ns/solid/terms#Stub',
             'http://www.w3.org/ns/solid/terms#name': 'John Doe',
         });
-    });
-
-    it('converts models to rdf', async () => {
-        // Arrange
-        const user = await User.create({ name: 'Alice' });
-
-        // Act
-        const quads = await user.toRDF();
-        const parsedUser = await User.fromRDF(quads).find(user.url);
-
-        // Assert
-        expectTypeOf(quads).toEqualTypeOf<Quad[]>();
-        expect(quads.every((quad) => quad.graph.termType === 'DefaultGraph')).toBe(true);
-        expect(quads.some((quad) => quad.subject.value === user.url)).toBe(true);
-        expect(quads.some((quad) => quad.subject.value === `${user.url}-metadata`)).toBe(true);
-        expect(parsedUser?.name).toEqual('Alice');
-        expect(parsedUser?.createdAt).toEqual(user.createdAt);
-    });
-
-    it('creates models from turtle', async () => {
-        // Arrange
-        const documentUrl = fakeDocumentUrl();
-        const turtle = `
-            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-
-            <#it>
-                a foaf:Person ;
-                foaf:name "Alice" .
-        `;
-
-        // Act
-        const user = await User.fromTurtle(turtle).find(`${documentUrl}#it`);
-        const missing = await User.fromTurtle(turtle).find(`${documentUrl}#other`);
-
-        // Assert
-        expect(user).toBeInstanceOf(User);
-        expect(user?.url).toEqual(`${documentUrl}#it`);
-        expect(user?.name).toEqual('Alice');
-        expect(missing).toBeNull();
-
-        expectTypeOf(user).toEqualTypeOf<ModelWithUrl<User> | null>();
-    });
-
-    it('creates many models from turtle', async () => {
-        // Arrange
-        const documentUrl = fakeDocumentUrl();
-        const turtle = `
-            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-
-            <#alice> a foaf:Person ; foaf:name "Alice" .
-            <#bob> a foaf:Person ; foaf:name "Bob" .
-            <#movie> a <https://schema.org/Movie> .
-        `;
-
-        // Act
-        const users = await User.fromTurtle(turtle, { baseIRI: documentUrl }).all();
-
-        // Assert
-        expect(users.map(({ url, name }) => [url, name])).toEqual([
-            [`${documentUrl}#alice`, 'Alice'],
-            [`${documentUrl}#bob`, 'Bob'],
-        ]);
-
-        expectTypeOf(users).toEqualTypeOf<ModelWithUrl<User>[]>();
-    });
-
-    it('creates many models from json-ld', async () => {
-        // Arrange
-        const documentUrl = fakeDocumentUrl();
-        const json = {
-            '@graph': [
-                {
-                    '@id': `${documentUrl}#alice`,
-                    '@type': 'http://xmlns.com/foaf/0.1/Person',
-                    'http://xmlns.com/foaf/0.1/name': 'Alice',
-                },
-                {
-                    '@id': `${documentUrl}#bob`,
-                    '@type': 'http://xmlns.com/foaf/0.1/Person',
-                    'http://xmlns.com/foaf/0.1/name': 'Bob',
-                },
-                {
-                    '@id': `${documentUrl}#movie`,
-                    '@type': 'https://schema.org/Movie',
-                },
-            ],
-        };
-
-        // Act
-        const users = await User.fromJsonLD(json).all();
-
-        // Assert
-        expect(users.map(({ url, name }) => [url, name])).toEqual([
-            [`${documentUrl}#alice`, 'Alice'],
-            [`${documentUrl}#bob`, 'Bob'],
-        ]);
-
-        expectTypeOf(users).toEqualTypeOf<ModelWithUrl<User>[]>();
     });
 
     it('infers loaded relation types', async () => {
@@ -341,110 +241,6 @@ describe('Model', () => {
 
         expect(untypedRecipe.undeclared).toBeUndefined();
         expect('undeclared' in recipe).toBe(false);
-    });
-
-    it('serializes to JsonLD', async () => {
-        // Arrange
-        const user = await User.create({
-            name: 'John Doe',
-            friendUrls: ['https://example.pod/alice#me'],
-        });
-
-        // Act & Assert
-        await expect(await user.toJsonLD()).toEqualJsonLD({
-            '@context': {
-                '@vocab': 'http://xmlns.com/foaf/0.1/',
-                crdt: 'https://vocab.noeldemartin.com/crdt/',
-                metadata: { '@reverse': 'crdt:resource' },
-            },
-            '@id': user.url,
-            '@type': 'Person',
-            name: 'John Doe',
-            knows: [{ '@id': 'https://example.pod/alice#me' }],
-            metadata: {
-                '@id': user.url + '-metadata',
-                '@type': 'crdt:Metadata',
-                'crdt:createdAt': {
-                    '@type': XSD_DATE_TIME,
-                    '@value': user.createdAt?.toISOString(),
-                },
-                'crdt:updatedAt': {
-                    '@type': XSD_DATE_TIME,
-                    '@value': user.updatedAt?.toISOString(),
-                },
-            },
-        });
-    });
-
-    it('can omit timestamp metadata and history independently from RDF exports', async () => {
-        // Arrange
-        class ExportedMovie extends defineSchema(Movie, { history: true }) {}
-        bootModels({ ExportedMovie });
-
-        const movie = await ExportedMovie.create({ title: 'Spirited Away' });
-        await movie.update({ title: 'Sen to Chihiro' });
-
-        // Act
-        const withoutTimestamps = await movie.toRDF({ timestamps: false });
-        const withoutHistory = await turtleToQuads(await movie.toTurtle({ history: false }));
-
-        // Assert
-        expect(withoutTimestamps.some(({ predicate }) => predicate.value === CRDT_CREATED_AT)).toBe(false);
-        expect(withoutTimestamps.some(({ predicate }) => predicate.value === CRDT_DATE)).toBe(true);
-        expect(withoutHistory.some(({ predicate }) => predicate.value === CRDT_CREATED_AT)).toBe(true);
-        expect(withoutHistory.some(({ predicate }) => predicate.value === CRDT_DATE)).toBe(false);
-    });
-
-    it('omits model IDs while preserving links in JSON-LD exports', async () => {
-        const ExportedMovie = defineSchema(Movie, { fields: { sameAs: z.url() } });
-        bootModels({ ExportedMovie });
-
-        const movie = required(
-            await ExportedMovie.fromTurtle(`
-                @prefix schema: <https://schema.org/> .
-                <#it> a schema:Movie ; schema:name "Spirited Away" ; schema:sameAs <https://example.com/movie> .
-                <#watch> a schema:WatchAction ; schema:object <#it> ;
-                    schema:startTime "2020-01-01T00:00:00.000Z" .
-            `).create(),
-        );
-        const jsonld = await movie.toJsonLD({ ids: false, timestamps: false, history: false });
-        const graph = isJsonLDGraph(jsonld) ? jsonld['@graph'] : [];
-        const movieNode = required(graph.find((node) => Array.isArray(node['https://schema.org/name'])));
-
-        expect(graph).toHaveLength(2);
-        expect(movieNode['@id']).toMatch(/^_:/);
-        expect(movieNode['https://schema.org/sameAs']).toEqual([{ '@id': 'https://example.com/movie' }]);
-        expect(graph).toContainEqual(
-            expect.objectContaining({ 'https://schema.org/object': [{ '@id': movieNode['@id'] }] }),
-        );
-        expect(JSON.stringify(graph)).not.toContain(movie.url);
-    });
-
-    it('serializes to Turtle', async () => {
-        // Arrange
-        const user = await User.create({
-            name: 'John Doe',
-            friendUrls: ['https://example.pod/alice#me'],
-        });
-        const documentUrl = user.requireDocumentUrl();
-
-        // Act & Assert
-        expect(await user.toTurtle()).toEqualTurtle(`
-            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-            @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
-            @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
-
-            <${documentUrl}#it>
-                a foaf:Person ;
-                foaf:name "John Doe" ;
-                foaf:knows <https://example.pod/alice#me> .
-
-            <${documentUrl}#it-metadata>
-                a crdt:Metadata ;
-                crdt:resource <${documentUrl}#it> ;
-                crdt:createdAt "[[.*]]"^^xsd:dateTime ;
-                crdt:updatedAt "[[.*]]"^^xsd:dateTime .
-        `);
     });
 
     it('has typed constructors', () => {
@@ -711,50 +507,6 @@ describe('Model', () => {
         expect(guest).toBeInstanceOf(Guest);
     });
 
-    it('serializes multiple rdf classes', async () => {
-        // Arrange
-        const Person = defineSchema({
-            rdfContexts: { foaf: 'http://xmlns.com/foaf/0.1/', schema: 'https://schema.org/' },
-            rdfClasses: ['foaf:Person', 'schema:Person'],
-            timestamps: false,
-        });
-
-        bootModels({ Person });
-
-        // Act
-        const turtle = await new Person({ url: 'https://alice.example/profile#me' }).toTurtle();
-
-        // Assert
-        expect(turtle).toContain('<http://xmlns.com/foaf/0.1/Person>');
-        expect(turtle).toContain('<https://schema.org/Person>');
-    });
-
-    it('creates models from RDF with all their rdf classes', async () => {
-        // Arrange
-        const Person = defineSchema({
-            rdfContexts: { foaf: 'http://xmlns.com/foaf/0.1/', schema: 'https://schema.org/' },
-            rdfClasses: ['foaf:Person', 'schema:Person'],
-            timestamps: false,
-        });
-        const rdf = await turtleToQuads(`
-            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-            @prefix schema: <https://schema.org/> .
-
-            <https://alice.example/profile#me> a foaf:Person, schema:Person .
-            <https://bob.example/profile#me> a foaf:Person .
-        `);
-
-        bootModels({ Person });
-
-        // Act
-        const people = await Person.fromRDF(rdf).all();
-        const bob = await Person.fromRDF(rdf).find('https://bob.example/profile#me');
-
-        // Assert
-        expect(people.map(({ url }) => url)).toEqual(['https://alice.example/profile#me']);
-        expect(bob).toBeNull();
-    });
-
     it('replaces rdf classes in extended models', async () => {
         // Arrange
         const Person = defineSchema({
@@ -943,88 +695,6 @@ describe('Model', () => {
         } finally {
             stopTrackingLocalChanges(FollowAction);
         }
-    });
-
-    it('omits document links when serializing models', async () => {
-        // Arrange
-        setEngine(new SolidEngine({ fetch: FakeServer.fetch }));
-
-        const documentUrl = fakeDocumentUrl();
-        const createdDocumentTurtle = `
-            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-            @prefix schema: <https://schema.org/> .
-
-            <> foaf:primaryTopic <#alice> .
-
-            <#alice>
-                a foaf:Person ;
-                foaf:name "Alice" ;
-                schema:mainEntityOfPage <> .
-        `;
-
-        FakeServer.respondOnce(documentUrl, FakeResponse.notFound()); // Check before creating alice
-        FakeServer.respondOnce(documentUrl, FakeResponse.created()); // Create document with alice
-        FakeServer.respondOnce(documentUrl, createdDocumentTurtle); // Check before creating bob (exists)
-        FakeServer.respondOnce(documentUrl, createdDocumentTurtle); // Read before updating with bob
-        FakeServer.respondOnce(documentUrl, FakeResponse.success()); // Update document with bob
-
-        const alice = await User.create({ url: `${documentUrl}#alice`, name: 'Alice' });
-        const bob = await User.create({ url: `${documentUrl}#bob`, name: 'Bob' });
-
-        // Act & Assert
-        expect(await alice.toTurtle()).toEqualTurtle(`
-            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-            @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
-            @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
-
-            <${alice.url}>
-                a foaf:Person ;
-                foaf:name "Alice" .
-
-            <${alice.url}-metadata>
-                a crdt:Metadata ;
-                crdt:resource <${alice.url}> ;
-                crdt:createdAt "[[.*]]"^^xsd:dateTime ;
-                crdt:updatedAt "[[.*]]"^^xsd:dateTime .
-        `);
-
-        expect(await bob.toTurtle()).toEqualTurtle(`
-            @prefix foaf: <http://xmlns.com/foaf/0.1/> .
-            @prefix crdt: <https://vocab.noeldemartin.com/crdt/> .
-            @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
-
-            <${bob.url}>
-                a foaf:Person ;
-                foaf:name "Bob" .
-
-            <${bob.url}-metadata>
-                a crdt:Metadata ;
-                crdt:resource <${bob.url}> ;
-                crdt:createdAt "[[.*]]"^^xsd:dateTime ;
-                crdt:updatedAt "[[.*]]"^^xsd:dateTime .
-        `);
-    });
-
-    it('serializes unsaved models with empty rdfDefaultResourceHash', async () => {
-        class Hashless extends defineSchema({
-            rdfContext: 'https://schema.org/',
-            rdfClass: 'Thing',
-            rdfDefaultResourceHash: '',
-            timestamps: false,
-            fields: { name: z.string() },
-        }) {}
-
-        bootModels({ Hashless });
-
-        const model = new Hashless({ name: 'Root' });
-
-        expect(await model.toTurtle()).toEqualTurtle(`
-            @prefix schema: <https://schema.org/> .
-
-            <>
-                a schema:Thing ;
-                schema:name "Root" .
-        `);
     });
 
     it('supports extending Model directly with an empty default schema', async () => {

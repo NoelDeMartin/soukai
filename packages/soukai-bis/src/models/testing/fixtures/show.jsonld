@@ -1,0 +1,210 @@
+{
+    "@context": {
+        "@vocab": "https://schema.org/",
+        "crdt": "https://vocab.noeldemartin.com/crdt/",
+        "metadata": {
+            "@reverse": "crdt:resource"
+        },
+        "operations": {
+            "@reverse": "crdt:resource"
+        },
+        "episodes": {
+            "@reverse": "partOfSeason"
+        },
+        "watchAction": {
+            "@reverse": "object"
+        }
+    },
+    "@id": "https://alice.example/shows/breaking-bad#it",
+    "@type": "TVSeries",
+    "name": "Breaking Bad",
+    "metadata": {
+        "@id": "https://alice.example/shows/breaking-bad#it-metadata",
+        "@type": "crdt:Metadata",
+        "crdt:createdAt": {
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+            "@value": "2020-01-01T00:00:00.000Z"
+        },
+        "crdt:updatedAt": {
+            "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+            "@value": "2020-01-02T00:00:00.000Z"
+        }
+    },
+    "operations": [
+        {
+            "@id": "https://alice.example/shows/breaking-bad#it-operation-1",
+            "@type": "crdt:SetPropertyOperation",
+            "crdt:date": {
+                "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                "@value": "2020-01-01T00:00:00.000Z"
+            },
+            "crdt:property": {
+                "@id": "https://schema.org/name"
+            },
+            "crdt:value": "Braking Bad"
+        },
+        {
+            "@id": "https://alice.example/shows/breaking-bad#it-operation-2",
+            "@type": "crdt:SetPropertyOperation",
+            "crdt:date": {
+                "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                "@value": "2020-01-02T00:00:00.000Z"
+            },
+            "crdt:property": {
+                "@id": "https://schema.org/name"
+            },
+            "crdt:value": "Breaking Bad"
+        }
+    ],
+    "containsSeason": [
+        {
+            "@id": "https://alice.example/shows/breaking-bad#season-1",
+            "@type": "TVSeason",
+            "name": "Season One",
+            "metadata": {
+                "@id": "https://alice.example/shows/breaking-bad#season-1-metadata",
+                "@type": "crdt:Metadata",
+                "crdt:createdAt": {
+                    "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "@value": "2020-01-01T00:00:00.000Z"
+                },
+                "crdt:updatedAt": {
+                    "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "@value": "2020-01-02T00:00:00.000Z"
+                }
+            },
+            "operations": [
+                {
+                    "@id": "https://alice.example/shows/breaking-bad#season-1-operation-1",
+                    "@type": "crdt:SetPropertyOperation",
+                    "crdt:date": {
+                        "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                        "@value": "2020-01-01T00:00:00.000Z"
+                    },
+                    "crdt:property": {
+                        "@id": "https://schema.org/name"
+                    },
+                    "crdt:value": "Season 1"
+                },
+                {
+                    "@id": "https://alice.example/shows/breaking-bad#season-1-operation-2",
+                    "@type": "crdt:SetPropertyOperation",
+                    "crdt:date": {
+                        "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                        "@value": "2020-01-02T00:00:00.000Z"
+                    },
+                    "crdt:property": {
+                        "@id": "https://schema.org/name"
+                    },
+                    "crdt:value": "Season One"
+                }
+            ],
+            "episodes": [
+                {
+                    "@id": "https://alice.example/shows/breaking-bad#s1e1",
+                    "@type": "TVEpisode",
+                    "name": "Pilot",
+                    "metadata": {
+                        "@id": "https://alice.example/shows/breaking-bad#s1e1-metadata",
+                        "@type": "crdt:Metadata",
+                        "crdt:createdAt": {
+                            "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                            "@value": "2020-01-01T00:00:00.000Z"
+                        },
+                        "crdt:updatedAt": {
+                            "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                            "@value": "2020-01-02T00:00:00.000Z"
+                        }
+                    },
+                    "operations": [
+                        {
+                            "@id": "https://alice.example/shows/breaking-bad#s1e1-operation-1",
+                            "@type": "crdt:SetPropertyOperation",
+                            "crdt:date": {
+                                "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                                "@value": "2020-01-01T00:00:00.000Z"
+                            },
+                            "crdt:property": {
+                                "@id": "https://schema.org/name"
+                            },
+                            "crdt:value": "Episode 1"
+                        },
+                        {
+                            "@id": "https://alice.example/shows/breaking-bad#s1e1-operation-2",
+                            "@type": "crdt:SetPropertyOperation",
+                            "crdt:date": {
+                                "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                                "@value": "2020-01-02T00:00:00.000Z"
+                            },
+                            "crdt:property": {
+                                "@id": "https://schema.org/name"
+                            },
+                            "crdt:value": "Pilot"
+                        }
+                    ],
+                    "watchAction": {
+                        "@id": "https://alice.example/shows/breaking-bad#s1e1-watched",
+                        "@type": "WatchAction",
+                        "startTime": {
+                            "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                            "@value": "2020-01-02T00:00:00.000Z"
+                        },
+                        "metadata": {
+                            "@id": "https://alice.example/shows/breaking-bad#s1e1-watched-metadata",
+                            "@type": "crdt:Metadata",
+                            "crdt:createdAt": {
+                                "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                                "@value": "2020-01-02T00:00:00.000Z"
+                            },
+                            "crdt:updatedAt": {
+                                "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                                "@value": "2020-01-02T00:00:00.000Z"
+                            }
+                        }
+                    }
+                },
+                {
+                    "@id": "https://alice.example/shows/breaking-bad#s1e2",
+                    "@type": "TVEpisode",
+                    "name": "Cat's in the Bag...",
+                    "metadata": {
+                        "@id": "https://alice.example/shows/breaking-bad#s1e2-metadata",
+                        "@type": "crdt:Metadata",
+                        "crdt:createdAt": {
+                            "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                            "@value": "2020-01-01T00:00:00.000Z"
+                        },
+                        "crdt:updatedAt": {
+                            "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                            "@value": "2020-01-01T00:00:00.000Z"
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "@id": "https://alice.example/shows/breaking-bad#season-2",
+            "@type": "TVSeason",
+            "name": "Season 2",
+            "metadata": {
+                "@id": "https://alice.example/shows/breaking-bad#season-2-metadata",
+                "@type": "crdt:Metadata",
+                "crdt:createdAt": {
+                    "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "@value": "2020-01-01T00:00:00.000Z"
+                },
+                "crdt:updatedAt": {
+                    "@type": "http://www.w3.org/2001/XMLSchema#dateTime",
+                    "@value": "2020-01-01T00:00:00.000Z"
+                }
+            },
+            "episodes": [
+                {
+                    "@id": "https://alice.example/shows/breaking-bad#s2e1",
+                    "@type": "TVEpisode",
+                    "name": "Seven Thirty-Seven"
+                }
+            ]
+        }
+    ]
+}

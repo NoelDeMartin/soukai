@@ -87,6 +87,7 @@ import type Tombstone from './crdts/Tombstone';
 import type { ModelClassEvent, ModelInstanceEvent, ModelInstanceListener, ModelListener } from './events';
 import { emitModelClassEvent, emitModelInstanceEvent } from './events';
 import { offModelEvent, onModelEvent } from './internals/events';
+import { serializeToFramedJsonLD } from './internals/jsonld';
 import {
     CLASS_MARKER,
     SCHEMA,
@@ -98,7 +99,7 @@ import {
 } from './internals/model';
 import type { MODEL_TIMESTAMPS_MARKER } from './internals/model';
 import { createWACAuthorization, updatePublicPermissions } from './internals/permissions';
-import { convertToRelativeQuads, serializeToRDF } from './internals/rdf';
+import { convertToRelativeQuads, createExportBlankNode, serializeToRDF } from './internals/rdf';
 import { findInDocument, loadAllFromDocuments } from './internals/reading';
 import { resolveTypeIndex } from './interop/internals';
 import type TypeIndex from './interop/TypeIndex';
@@ -157,6 +158,7 @@ export interface RDFExportOptions {
 
 export interface JsonLDExportOptions extends RDFExportOptions {
     ids?: boolean;
+    framed?: boolean;
 }
 
 export interface PerformDeleteOptions extends DeleteModelsOptions {
@@ -1298,13 +1300,19 @@ export default class Model<
     }
 
     public async toRDF(options: RDFExportOptions = {}): Promise<Quad[]> {
-        return this.exportRDF(options);
+        return serializeToRDF(await this.getExportedModels(options));
     }
 
     public async toJsonLD(options: JsonLDExportOptions = {}): Promise<JsonLD> {
-        const quads = options.ids === false ? await this.exportRDF(options, true) : await this.toRDF(options);
+        const models = await this.getExportedModels(options);
 
-        return quadsToJsonLD(quads);
+        if (options.framed) {
+            return serializeToFramedJsonLD(models, { ids: options.ids });
+        }
+
+        return quadsToJsonLD(
+            serializeToRDF(models, options.ids === false ? { createSubject: createExportBlankNode } : {}),
+        );
     }
 
     public async toTurtle(options: RDFExportOptions = {}): Promise<string> {
@@ -1860,7 +1868,7 @@ export default class Model<
         return this;
     }
 
-    private async exportRDF(options: RDFExportOptions, blankNodeSubjects = false): Promise<Quad[]> {
+    private async getExportedModels(options: RDFExportOptions): Promise<Model[]> {
         await loadDocumentRelations(this);
 
         let models = this.getDocumentModels();
@@ -1877,7 +1885,7 @@ export default class Model<
             );
         }
 
-        return serializeToRDF(models, { blankNodeSubjects });
+        return models;
     }
 
     private parseAttributes(values: Record<string, unknown>, options: ModelConstructorOptions): Attributes {

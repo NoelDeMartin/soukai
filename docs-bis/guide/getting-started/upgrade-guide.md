@@ -29,7 +29,7 @@ Write this page. Some breaking changes to cover:
 - Some model methods have been removed: `Model.first()`, `clone()`, `wasRecentlyCreated()`, and `wasRecentlyDeleted()`.
 - `withoutTimestamps()` (static and instance) and `withoutTrackingHistory()` have been replaced by `runWithChangeTrackingDisabled()`, which disables both automatic timestamp updates and CRDT history tracking across all models modified inside the callback (using the configured `AsyncContextManager`).
 - `newFromJsonLD()` and `createFromJsonLD()` have been replaced by the fluent `fromRDF()`, `fromTurtle()`, `fromJsonLD()`, and `fromDocument()` builders (with `.find()`, `.all()`, `.newInstance()`, `.newInstances()`, `.create()`, and `.createMany()`).
-- `toJsonLD()` is now asynchronous and returns an `@graph`. The `ids` option belongs to `toJsonLD()`. Use `timestamps` and `history` with any of the three RDF export methods. See [Converting to and from RDF](../advanced/bag-of-tricks.md#converting-to-and-from-rdf).
+- `toJsonLD()` is now asynchronous and returns an `@graph`. Use the `framed: true` option to get a tree with embedded relations, like before. The `ids` option belongs to `toJsonLD()`. Use `timestamps` and `history` with any of the three RDF export methods. See [Converting to and from RDF](../advanced/bag-of-tricks.md#converting-to-and-from-rdf).
 - `createInDocument()` and `saveInDocument()` have been removed. Use `mintUrl({ documentUrl, resourceHash })` followed by `save()` instead.
 - `getMalformedDocumentAttributes()` has been renamed to `getMalformedAttributes()` (returning an array of field names, along with `hasMalformedAttributes()`). `fixMalformedAttributes()` still marks them dirty for saving, and local-first apps can enable automatic fixing during sync via `fixMalformedAttributes: true` on `Sync.boot()` or per model.
 - `SolidModel.synchronize(a, b)` has been removed. Use [local-first synchronization](../advanced/local-first.md) (`Sync` / `SyncJob`) for syncing models across engines, or `model.syncOperations()` to reconcile CRDT operations within a single document.
@@ -47,7 +47,6 @@ Write this page. Some breaking changes to cover:
 :::
 
 ::: warning TODO (Functionality not yet migrated / to look into)
-- Framed JSON-LD export with embedded relations.
 - Exposing WAC ACL URL metadata (`aclUrl`, `effectiveACLUrl`, `isDocumentACL()`) in `ModelPermissions`.
 - Core model fields and capabilities:
     - `Container`: `description`, `createdAt`, and `updatedAt` fields, accepting an array of model classes in `register()`, and the `(baseModel, definition)` overload on `defineContainerSchema()`.
