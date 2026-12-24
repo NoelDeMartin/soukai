@@ -52,6 +52,24 @@ describe('Computed Attributes', () => {
         expect(freshUser.isRelationLoaded('posts')).toBe(false);
     });
 
+    it('keeps relations marked in use during updates', async () => {
+        // Arrange
+        const user = await User.create({ name: 'Alice' });
+
+        await user.loadRelation('posts');
+        await user.relatedPosts.create({ title: 'Hello World' });
+
+        const freshUser = await user.fresh();
+
+        freshUser.once('relation-loaded', ({ relation }) => ComputedAttribute.markRelationInUse(relation));
+
+        // Act
+        await freshUser.postTitles.updateValue({ refresh: true });
+
+        // Assert
+        expect(freshUser.isRelationLoaded('posts')).toBe(true);
+    });
+
     it('recomputes after saving affected attributes', async () => {
         // Arrange
         const user = await User.create({ name: 'Alice' });

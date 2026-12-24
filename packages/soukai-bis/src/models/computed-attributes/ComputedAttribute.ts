@@ -31,6 +31,7 @@ export type ComputedAttributeCompute<TTarget extends Model = Model, TValue = unk
 export default class ComputedAttribute<TValue = unknown> {
     private static relationsDisabledCount: number = 0;
     private static refreshesDisabledCount: number = 0;
+    private static relationsInUse: WeakSet<Relation> = new WeakSet();
 
     public static disableLoadingRelations(): void {
         this.relationsDisabledCount++;
@@ -48,9 +49,14 @@ export default class ComputedAttribute<TValue = unknown> {
         this.refreshesDisabledCount = Math.max(this.refreshesDisabledCount - 1, 0);
     }
 
+    public static markRelationInUse(relation: Relation): void {
+        this.relationsInUse.add(relation);
+    }
+
     public static reset(): void {
         this.relationsDisabledCount = 0;
         this.refreshesDisabledCount = 0;
+        this.relationsInUse = new WeakSet();
     }
 
     private static get relationsDisabled(): boolean {
@@ -155,6 +161,10 @@ export default class ComputedAttribute<TValue = unknown> {
     }
 
     private unloadPreservingUnsavedModels(relation: Relation): void {
+        if (ComputedAttribute.relationsInUse.has(relation)) {
+            return;
+        }
+
         if (isSingleModelRelation(relation) && relation[NEW_MODEL] && !relation[NEW_MODEL].exists()) {
             return;
         }
