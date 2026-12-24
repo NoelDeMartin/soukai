@@ -39,6 +39,94 @@ describe('Model RDF', () => {
         expect(parsedUser?.createdAt).toEqual(user.createdAt);
     });
 
+    it('follows main resources when finding models by document url', async () => {
+        // Arrange
+        const turtleUrl = fakeDocumentUrl();
+        const jsonldUrl = fakeDocumentUrl();
+
+        FakeServer.respond(
+            turtleUrl,
+            FakeResponse.success(`
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+                <> foaf:primaryTopic <#me> .
+                <#me> a foaf:Person ; foaf:name "Alice" .
+            `),
+        );
+        FakeServer.respond(
+            jsonldUrl,
+            FakeResponse.success(
+                JSON.stringify({
+                    '@context': { '@vocab': 'http://xmlns.com/foaf/0.1/' },
+                    '@id': '#me',
+                    '@type': 'Person',
+                    name: 'Alice',
+                }),
+                { 'Content-Type': 'application/ld+json' },
+            ),
+        );
+
+        setEngine(new SolidEngine({ fetch: FakeServer.fetch }));
+
+        // Act
+        const turtleUser = await User.find(turtleUrl, { followMainResource: true });
+        const jsonldUser = await User.find(jsonldUrl, { followMainResource: true });
+        const requiredUser = await User.findOrFail(turtleUrl, { followMainResource: true });
+
+        // Assert
+        expect(turtleUser?.url).toEqual(`${turtleUrl}#me`);
+        expect(jsonldUser?.url).toEqual(`${jsonldUrl}#me`);
+        expect(requiredUser.url).toEqual(`${turtleUrl}#me`);
+    });
+
+    it('prefers exact urls over main resources', async () => {
+        // Arrange
+        const documentUrl = fakeDocumentUrl();
+
+        FakeServer.respond(
+            documentUrl,
+            FakeResponse.success(`
+                @prefix foaf: <http://xmlns.com/foaf/0.1/> .
+
+                <> a foaf:Person ; foaf:name "Bob" ; foaf:primaryTopic <#me> .
+                <#me> a foaf:Person ; foaf:name "Alice" .
+            `),
+        );
+
+        setEngine(new SolidEngine({ fetch: FakeServer.fetch }));
+
+        // Act
+        const user = await User.find(documentUrl, { followMainResource: true });
+
+        // Assert
+        expect(user?.url).toEqual(documentUrl);
+    });
+
+    it('ignores main resources that are not requested, declared, or matching', async () => {
+        // Arrange
+        const declaredUrl = fakeDocumentUrl();
+        const undeclaredUrl = fakeDocumentUrl();
+        const prefix = '@prefix foaf: <http://xmlns.com/foaf/0.1/> .';
+        const person = '<#me> a foaf:Person ; foaf:name "Alice" .';
+
+        FakeServer.respond(declaredUrl, FakeResponse.success(`${prefix} <> foaf:primaryTopic <#me> . ${person}`));
+        FakeServer.respond(undeclaredUrl, FakeResponse.success(`${prefix} ${person}`));
+
+        setEngine(new SolidEngine({ fetch: FakeServer.fetch }));
+
+        // Act
+        const withoutOption = await User.find(declaredUrl);
+        const undeclared = await User.find(undeclaredUrl, { followMainResource: true });
+        const otherResource = await User.find(`${declaredUrl}#other`, { followMainResource: true });
+        const otherModel = await Movie.find(declaredUrl, { followMainResource: true });
+
+        // Assert
+        expect(withoutOption).toBeNull();
+        expect(undeclared).toBeNull();
+        expect(otherResource).toBeNull();
+        expect(otherModel).toBeNull();
+    });
+
     it('creates models from turtle', async () => {
         // Arrange
         const documentUrl = fakeDocumentUrl();

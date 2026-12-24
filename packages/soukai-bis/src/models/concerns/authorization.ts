@@ -101,7 +101,7 @@ export async function fetchPermissions(model: Model, options: FetchPermissionsOp
     const documentUrl = model.requireDocumentUrl();
     const documentHead = await fetchResourceHead(documentUrl, fetch);
     const publicPermissions = documentHead.headers.has('WAC-Allow')
-        ? new SolidDocument(documentUrl, [], documentHead.headers).getPublicPermissions()
+        ? new SolidDocument(documentUrl, [], { headers: documentHead.headers }).getPublicPermissions()
         : null;
     const knownWAC = getAuthorizationProtocol(documentUrl) === 'wac' && !!publicPermissions;
     let authorizationDocument: AuthorizationDocument;

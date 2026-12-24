@@ -163,6 +163,33 @@ Single-model methods return `null` if the resource doesn't match the [RDF classe
 
 Soft deleted models will be ignored unless you pass the `includeSoftDeleted` option, same as [when reading models](./local-first.md#soft-deletes).
 
+## Content negotiation
+
+When reading documents, `SolidEngine` always requests Turtle (`Accept: text/turtle`). But some servers ignore this header, for example when documents are static files. For that reason, responses are parsed using their `Content-Type`:
+
+- `text/turtle` is parsed as Turtle.
+- `application/ld+json` is parsed as JSON-LD.
+- Anything else is also parsed as Turtle, including responses without a `Content-Type`.
+
+Keep in mind that remote JSON-LD contexts are never downloaded, so parsing a document that uses them will fail. The only exception is `https://schema.org`, which is built-in. This also applies when [converting from JSON-LD](#converting-to-and-from-rdf) with `Model.fromJsonLD()`.
+
+## Finding models in documents
+
+Models are [resources, not documents](../solid-protocol/mental-model.md#models-are-resources), so `find()` expects the url of a resource (such as `https://example.org/users/john#it`). But sometimes you'll only have the url of a document, for example if it was shared by a user or created with a different application. In those cases, you can use the `followMainResource` option:
+
+```ts
+const user = await User.find('https://example.org/users/john', { followMainResource: true });
+
+console.log(user?.url); // https://example.org/users/john#it
+```
+
+This will look for a model with the exact url first, and then try the main resources declared in the document:
+
+1. The root `@id`, if the document was [served as JSON-LD](#content-negotiation). This only works reading documents with a `SolidEngine`, because local engines don't store the original format.
+2. The `foaf:primaryTopic` of the document, in any format (Soukai can also write it, using [document links](#document-links)).
+
+Only resources within the same document are followed, and they still need to match the [RDF classes](../core-concepts/models.md#classes) of the model. Otherwise, you'll get `null` as usual (or an error, using `findOrFail()`).
+
 ## Fixing malformed attributes
 
 When reading documents created by other applications, RDF values may use the wrong term type or datatype (for example, storing a `z.url()` field as a string literal `"https://..."` instead of a named node `<https://...>`, or an untyped literal for a `z.date()`). Soukai still parses these values leniently, and tracks which fields were malformed so you can fix them when needed:

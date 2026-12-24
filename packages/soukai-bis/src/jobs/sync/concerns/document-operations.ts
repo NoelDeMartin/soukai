@@ -1,4 +1,5 @@
-import { RDFNamedNode, RDFQuad, SolidDocument } from '@noeldemartin/solid-utils';
+import { RDFNamedNode, RDFQuad } from '@noeldemartin/solid-utils';
+import type { SolidDocument } from '@noeldemartin/solid-utils';
 import { arrayFilter, arrayUnique, objectFromEntries, required } from '@noeldemartin/utils';
 import type { Quad } from '@rdfjs/types';
 import DeleteResourceOperation from 'soukai-bis/engines/operations/DeleteResourceOperation';
@@ -459,7 +460,7 @@ export function documentWithTombstones(
         );
     }
 
-    return new SolidDocument(document.url, quads, document.headers);
+    return document.withQuads(quads);
 }
 
 export function getTombstoneUrls(document: SolidDocument, resourceUrls: Set<string>): string[] {
@@ -489,7 +490,7 @@ export function documentWithoutSubjects(document: SolidDocument, subjectUrls: st
 
     const quads = document.getQuads().filter((quad) => !subjectUrls.includes(quad.subject.value));
 
-    return new SolidDocument(document.url, quads, document.headers);
+    return document.withQuads(quads);
 }
 
 export function applyOperationsToDocument(document: SolidDocument, operations: EngineOperation[]): SolidDocument {
@@ -498,7 +499,7 @@ export function applyOperationsToDocument(document: SolidDocument, operations: E
         [...document.getQuads()],
     );
 
-    return new SolidDocument(document.url, quads, document.headers);
+    return document.withQuads(quads);
 }
 
 export function withoutTombstones(quads: Quad[]): Quad[] {

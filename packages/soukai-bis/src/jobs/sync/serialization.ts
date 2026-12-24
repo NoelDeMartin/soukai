@@ -2,15 +2,15 @@ import {
     MalformedSolidDocument,
     NetworkRequestFailed,
     NotFound,
-    SolidDocument,
     Unauthorized,
     UnauthorizedPreferencesFile,
     UnsuccessfulNetworkRequest,
     UnsupportedAuthorizationProtocol,
-    quadsToTurtle,
-    turtleToQuadsSync,
+    restoreSolidDocument,
+    serializeHeaders,
+    serializeSolidDocument,
 } from '@noeldemartin/solid-utils';
-import type { CompleteSolidUserProfile } from '@noeldemartin/solid-utils';
+import type { CompleteSolidUserProfile, SerializedSolidDocument } from '@noeldemartin/solid-utils';
 import { silenced, toError } from '@noeldemartin/utils';
 import * as SoukaiErrors from 'soukai-bis/errors';
 import { hydrateModel, serializeModel } from 'soukai-bis/models/concerns/serialization';
@@ -93,12 +93,6 @@ export interface SerializedError {
     document?: SerializedSolidDocument;
     response?: { url: string; status: number; statusText: string; headers: [string, string][] };
     failures?: { failedDocuments: Record<string, SerializedError[]>; failedFiles: Record<string, SerializedError[]> };
-}
-
-export interface SerializedSolidDocument {
-    url: string;
-    turtle: string;
-    headers: [string, string][];
 }
 
 export interface SerializedSyncApplicationModel extends Omit<SyncApplicationModel, 'model'> {
@@ -219,26 +213,6 @@ export function restoreError(serialized: SerializedError): Error {
     }
 
     return Object.assign(error, stack !== undefined ? { name, stack } : { name });
-}
-
-export function serializeHeaders(headers: Headers): [string, string][] {
-    const entries: [string, string][] = [];
-
-    headers.forEach((value, name) => entries.push([name, value]));
-
-    return entries;
-}
-
-export function serializeSolidDocument(document: SolidDocument): SerializedSolidDocument {
-    return {
-        url: document.url,
-        turtle: quadsToTurtle(document.getQuads()),
-        headers: serializeHeaders(document.headers),
-    };
-}
-
-export function restoreSolidDocument({ url, turtle, headers }: SerializedSolidDocument): SolidDocument {
-    return new SolidDocument(url, turtleToQuadsSync(turtle), new Headers(headers));
 }
 
 export function serializeSyncJobConfig(config: SyncJobConfig): SerializedSyncJobConfig {
@@ -416,5 +390,3 @@ export function restoreSyncJobResult(result: SerializedSyncJobResult): SyncJobRu
         ...(result.error ? { error: restoreError(result.error) } : {}),
     };
 }
-
-export type { SerializedModel };

@@ -179,7 +179,9 @@ export interface ModelConstructorOptions {
     translations?: Nullable<Record<string, Record<string, string>>>;
 }
 
-export type FindOptions = FindFromRDFOptions;
+export interface FindOptions extends FindFromRDFOptions {
+    followMainResource?: boolean;
+}
 
 export type PendingSoftDeletion = 'soft-delete' | 'restore';
 
@@ -344,11 +346,30 @@ export default class Model<
         url: string,
         options: FindOptions = {},
     ): Promise<ModelWithUrl<T> | null> {
-        return findInDocument(this.requireEngine(), url, (document) => this.fromDocument(document).find(url, options));
+        const { followMainResource, ...findOptions } = options;
+
+        return findInDocument(this.requireEngine(), url, async (document) => {
+            const builder = this.fromDocument(document);
+            const urls = followMainResource && url === document.url ? [url, ...document.getMainResourceUrls()] : [url];
+
+            for (const resourceUrl of urls) {
+                const model = await builder.find(resourceUrl, findOptions);
+
+                if (model) {
+                    return model;
+                }
+            }
+
+            return null;
+        });
     }
 
-    public static async findOrFail<T extends Model>(this: ModelConstructor<T>, url: string): Promise<ModelWithUrl<T>> {
-        const instance = await this.find(url);
+    public static async findOrFail<T extends Model>(
+        this: ModelConstructor<T>,
+        url: string,
+        options: FindOptions = {},
+    ): Promise<ModelWithUrl<T>> {
+        const instance = await this.find(url, options);
 
         return instance ?? fail(ModelNotFoundError, this.modelName, url);
     }

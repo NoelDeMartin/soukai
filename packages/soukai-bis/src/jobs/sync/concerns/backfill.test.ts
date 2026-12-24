@@ -301,7 +301,7 @@ describe('Backfill untracked changes', () => {
             { baseIRI: documentUrl },
         );
         const headers = new Headers(lastModified ? { 'Last-Modified': new Date(lastModified).toUTCString() } : {});
-        const document = new SolidDocument(documentUrl, quads, headers);
+        const document = new SolidDocument(documentUrl, quads, { headers });
 
         return getBackfillOperations(document, await getDocumentOperations(document), [resourceUrl], [BackfillMovie]);
     }

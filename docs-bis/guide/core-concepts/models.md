@@ -540,6 +540,8 @@ Language tags are normalized to lowercase when stored (so `@en-US` written by an
 You can learn more about other features related with RDF serialization in the [Bag of Tricks](../advanced/bag-of-tricks.md) guide:
 
 - [Converting to and from RDF](../advanced/bag-of-tricks.md#converting-to-and-from-rdf) — serialize models to quads, Turtle, or JSON-LD, and load models directly from RDF.
+- [Content negotiation](../advanced/bag-of-tricks.md#content-negotiation) — read documents served as Turtle or JSON-LD.
+- [Finding models in documents](../advanced/bag-of-tricks.md#finding-models-in-documents) — follow the main resource declared in a document.
 - [Fixing malformed attributes](../advanced/bag-of-tricks.md#fixing-malformed-attributes) — detect and rewrite RDF values stored with unexpected term types or datatypes.
 - [Document links](../advanced/bag-of-tricks.md#document-links) — configure `foaf:primaryTopic` and `schema:mainEntityOfPage` links written when creating Solid documents.
 

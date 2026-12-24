@@ -1,6 +1,7 @@
 import { throttle } from '@noeldemartin/utils';
 import { getEngine } from 'soukai-bis/engines/state';
 import { isLocalEngine } from 'soukai-bis/engines/utils';
+import type { SerializedModel } from 'soukai-bis/models/concerns/serialization';
 import TypeIndex from 'soukai-bis/models/interop/TypeIndex';
 
 import {
@@ -12,7 +13,6 @@ import {
 } from './serialization';
 import type {
     SerializedError,
-    SerializedModel,
     SerializedSyncConflict,
     SerializedSyncJobConfig,
     SerializedSyncJobEvent,
