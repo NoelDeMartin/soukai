@@ -131,6 +131,80 @@ describe('BelongsToOneRelation', () => {
         expect(unloadedPost.relatedAuthor.isEmpty()).toBe(true);
     });
 
+    it('forgets related models when their foreign key is replaced', async () => {
+        // Arrange
+        const alice = await User.create({ name: 'Alice' });
+        const bob = await User.create({ name: 'Bob' });
+        const post = await Post.create({ title: 'Hello', authorUrl: alice.url });
+
+        await post.loadRelation('author');
+
+        // Act
+        await post.update({ authorUrl: bob.url });
+
+        // Assert
+        const freshPost = await Post.findOrFail(post.url);
+
+        expect(post.authorUrl).toEqual(bob.url);
+        expect(freshPost.authorUrl).toEqual(bob.url);
+        expect(post.isRelationLoaded('author')).toBe(false);
+    });
+
+    it('unloads empty relations when their foreign key is set', async () => {
+        // Arrange
+        const alice = await User.create({ name: 'Alice' });
+        const post = await Post.create({ title: 'Hello' });
+
+        await post.loadRelation('author');
+
+        // Act
+        post.setAttribute('authorUrl', alice.url);
+
+        // Assert
+        expect(post.isRelationLoaded('author')).toBe(false);
+    });
+
+    it('keeps new related models when their url changes on save', async () => {
+        // Arrange
+        const movie = new ReviewedMovie({ title: 'Spiderman' });
+
+        movie.mintUrl();
+
+        const mintedUrl = movie.requireUrl();
+        const mintedDocumentUrl = movie.requireDocumentUrl();
+        const review = movie.relatedReview.attach({}, { mintUrl: true });
+        const rating = review.relatedRating.attach({ ratingValue: 8 }, { mintUrl: true });
+
+        engine.documents[mintedDocumentUrl] = {
+            graph: { '@id': mintedDocumentUrl, '@type': 'http://www.w3.org/ns/ldp#Document' },
+        };
+
+        // Act
+        await movie.save();
+
+        // Assert
+        expect(movie.url).not.toEqual(mintedUrl);
+        expect(review.rating).toBe(rating);
+        expect(review.reviewRatingUrl).toEqual(rating.url);
+    });
+
+    it('forgets related models when their foreign key is removed', async () => {
+        // Arrange
+        const alice = await User.create({ name: 'Alice' });
+        const post = await Post.create({ title: 'Hello', authorUrl: alice.url });
+
+        await post.loadRelation('author');
+
+        // Act
+        await post.update({ authorUrl: undefined });
+
+        // Assert
+        const freshPost = await Post.findOrFail(post.url);
+
+        expect(freshPost.authorUrl).toBeUndefined();
+        expect(post.author).toBeNull();
+    });
+
     it('removes related models without deleting them', async () => {
         // Arrange
         const alice = await User.create({ name: 'Alice' });

@@ -18,6 +18,24 @@ import type BelongsToManyRelation from './BelongsToManyRelation';
 import { belongsToMany } from './utils/fluent';
 
 describe('BelongsToManyRelation', () => {
+    it('forgets related models when their foreign keys are removed', async () => {
+        // Arrange
+        const alice = await User.create({ name: 'Alice' });
+        const bob = await User.create({ name: 'Bob' });
+        const user = await User.create({ name: 'Charlie', friendUrls: [alice.url, bob.url] });
+
+        await user.loadRelation('friends');
+
+        // Act
+        await user.update({ friendUrls: [bob.url] });
+
+        // Assert
+        const freshUser = await User.findOrFail(user.url);
+
+        expect(freshUser.friendUrls).toEqual([bob.url]);
+        expect(user.friends?.map(({ url }) => url)).toEqual([bob.url]);
+    });
+
     it('initializes empty relations', async () => {
         // Arrange
         const bob = await User.create({ name: 'Bob' });
@@ -83,6 +101,19 @@ describe('BelongsToManyRelation', () => {
         const freshSeason = await season.fresh();
 
         expect(freshSeason.episodeUrls).toEqual([episode.url]);
+    });
+
+    it('clears inverse relationships when foreign keys are removed', async () => {
+        // Arrange
+        const season = await InverseSeason.create({ name: 'Season 1' });
+        const episode = await season.relatedEpisodes.create({ name: 'Episode 1' });
+
+        // Act
+        season.setAttribute('episodeUrls', []);
+
+        // Assert
+        expect(season.episodes).toEqual([]);
+        expect(episode.season).toBeNull();
     });
 
     it('loads documents models', async () => {

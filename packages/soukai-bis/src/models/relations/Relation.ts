@@ -224,6 +224,10 @@ export default abstract class Relation<
         this.documentModelsLoaded = false;
     }
 
+    public forgetReplacedModels(_: Record<string, unknown>): void {
+        // nothing to do here, only relations storing foreign keys in the parent can have their models replaced.
+    }
+
     public async save(model: Related): Promise<Related> {
         if (!this.remainsUnloadedAfterAttach() && !this.canAttachWhileUnloaded(model)) {
             this.assertLoaded('save');

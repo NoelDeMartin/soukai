@@ -77,23 +77,28 @@ export default class BelongsToManyRelation<
         const urls = arrayFrom(url);
         const foreignKeys = this.getForeignKeys();
         const remainingKeys = foreignKeys.filter((key) => !urls.includes(String(key)));
-        const isDisassociated = (model: Related) => urls.includes(model.getAttribute(this.localKeyName) as string);
 
         if (remainingKeys.length !== foreignKeys.length) {
             this.parent.setAttribute(this.requireForeignKeyName(), remainingKeys);
         }
 
-        const relatedModels = this.related?.filter(isDisassociated) ?? [];
-        const pendingModels = this.pendingModels.filter(isDisassociated);
+        this.forgetModels(urls);
+    }
 
-        this.forgetRelated(relatedModels);
-        this.forgetPending(pendingModels);
+    public forgetReplacedModels(previousAttributes: Record<string, unknown>): void {
+        const foreignKeyName = this.requireForeignKeyName();
+        const previousValue = previousAttributes[foreignKeyName];
 
-        for (const model of [...relatedModels, ...pendingModels]) {
-            this.clearInverseRelations(model);
+        if (previousValue === this.parent.getAttribute(foreignKeyName)) {
+            return;
         }
 
-        this[MODELS_IN_OTHER_DOCUMENT_IDS] = this[MODELS_IN_OTHER_DOCUMENT_IDS]?.filter((id) => !urls.includes(id));
+        const newModels = [...(this.related ?? []), ...this.pendingModels].filter((model) => !model.exists());
+        const currentKeys = new Set([...this.getForeignKeys(), ...this.getLocalKeys(newModels)]);
+        const previousKeys = arrayFrom(previousValue, { ignoreEmptyValues: true });
+        const removedKeys = previousKeys.filter((key) => !currentKeys.has(key));
+
+        removedKeys.length > 0 && this.forgetModels(removedKeys.map(String));
     }
 
     public detach(related: RelatedModelReferences<Related>, options: DetachOptions = {}): Related[] {
@@ -233,6 +238,21 @@ export default class BelongsToManyRelation<
         if (!this.pendingModels.includes(canonical)) {
             this.pendingModels.push(canonical);
         }
+    }
+
+    private forgetModels(urls: string[]): void {
+        const isForgotten = (model: Related) => urls.includes(model.getAttribute(this.localKeyName) as string);
+        const relatedModels = this.related?.filter(isForgotten) ?? [];
+        const pendingModels = this.pendingModels.filter(isForgotten);
+
+        this.forgetRelated(relatedModels);
+        this.forgetPending(pendingModels);
+
+        for (const model of [...relatedModels, ...pendingModels]) {
+            this.clearInverseRelations(model);
+        }
+
+        this[MODELS_IN_OTHER_DOCUMENT_IDS] = this[MODELS_IN_OTHER_DOCUMENT_IDS]?.filter((id) => !urls.includes(id));
     }
 
     private getForeignKeys(): unknown[] {

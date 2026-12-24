@@ -1,3 +1,4 @@
+import { required } from '@noeldemartin/utils';
 import InvalidAttributeError from 'soukai-bis/errors/InvalidAttributeError';
 import { bootModels } from 'soukai-bis/models/registry';
 import { defineSchema } from 'soukai-bis/models/schema';
@@ -13,6 +14,27 @@ import type HasManyRelation from './HasManyRelation';
 import { hasMany } from './utils/fluent';
 
 describe('HasManyRelation', () => {
+    it('moves related models by replacing their foreign key', async () => {
+        // Arrange
+        const alice = await User.create({ name: 'Alice' });
+        const bob = await User.create({ name: 'Bob' });
+
+        await Post.create({ title: 'Hello', authorUrl: alice.url });
+        await alice.loadRelation('posts');
+        await bob.loadRelation('posts');
+
+        const post = required(alice.posts?.[0]);
+
+        // Act
+        await post.update({ authorUrl: bob.url });
+
+        // Assert
+        const freshPost = await Post.findOrFail(post.requireUrl());
+
+        expect(freshPost.authorUrl).toEqual(bob.url);
+        expect(alice.posts).toEqual([]);
+    });
+
     it('creates related models', async () => {
         // Arrange
         const alice = await User.create({ name: 'Alice' });

@@ -608,6 +608,7 @@ export default class Model<
         const newAttributes: Record<string, unknown> = {};
         const shape = getSchema(this.static()).fields.def.shape;
         const modifiedFields: string[] = [];
+        const previousAttributes = { ...this._attributes };
 
         for (const [field, value] of Object.entries(attributes)) {
             if (!(field in shape)) {
@@ -646,6 +647,10 @@ export default class Model<
 
         for (const field of modifiedFields) {
             this.markFieldDirty(field);
+        }
+
+        for (const relation of Object.values(this._relations)) {
+            relation.forgetReplacedModels(previousAttributes);
         }
 
         for (const field of modifiedFields) {

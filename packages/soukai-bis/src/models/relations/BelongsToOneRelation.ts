@@ -64,9 +64,9 @@ export default class BelongsToOneRelation<
     }
 
     public disassociate(): void {
-        this.parent.setAttribute(this.requireForeignKeyName(), undefined);
-
         const related = this.forgetRelated();
+
+        this.parent.setAttribute(this.requireForeignKeyName(), undefined);
 
         if (related) {
             this.clearInverseRelations(related);
@@ -132,6 +132,32 @@ export default class BelongsToOneRelation<
         }
 
         await super.delete();
+    }
+
+    public forgetReplacedModels(previousAttributes: Record<string, unknown>): void {
+        const foreignKeyName = this.requireForeignKeyName();
+        const foreignKey = this.parent.getAttribute(foreignKeyName);
+        const previousKey = previousAttributes[foreignKeyName];
+        const related = this.related;
+
+        if (previousKey === foreignKey) {
+            return;
+        }
+
+        if (related) {
+            const hasFinalUrl = related.exists();
+
+            if (!hasFinalUrl || related.getAttribute(this.localKeyName) !== previousKey) {
+                return;
+            }
+
+            this.forgetRelated();
+            this.clearInverseRelations(related);
+        }
+
+        if (foreignKey && this.loaded) {
+            this.unload();
+        }
     }
 
     public setForeignAttributes(related: Related): void {
