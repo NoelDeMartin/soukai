@@ -1,5 +1,5 @@
 import { RDFLiteral, RDFNamedNode } from '@noeldemartin/solid-utils';
-import { arrayFrom, isDevelopment, isTesting, parseDate, required } from '@noeldemartin/utils';
+import { arrayFrom, arrayUnique, isDevelopment, isTesting, parseDate, required } from '@noeldemartin/utils';
 import type { Quad_Object } from '@rdfjs/types';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import {
@@ -62,6 +62,14 @@ export interface CastStringResult {
 
 export function isArrayField(fieldDefinition: SomeType): boolean {
     return getFinalType(fieldDefinition) instanceof ZodArray;
+}
+
+export function withoutArrayDuplicates(value: unknown, definition: SomeType): unknown {
+    if (!Array.isArray(value) || !isArrayField(definition) || deepMeta(definition as ZodType, 'rdfCast')) {
+        return value;
+    }
+
+    return arrayUnique(value);
 }
 
 export function isStringField(fieldDefinition: SomeType): boolean {

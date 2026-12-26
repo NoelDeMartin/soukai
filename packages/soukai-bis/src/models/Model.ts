@@ -37,6 +37,7 @@ import SoukaiError from 'soukai-bis/errors/SoukaiError';
 import { PURL_CREATED, PURL_MODIFIED } from 'soukai-bis/lib/internals/rdf';
 import { getRDFIRIVariants } from 'soukai-bis/lib/internals/rdf-prefix-aliases';
 import type { SyncModelDeclaration } from 'soukai-bis/sync/registrations';
+import { isArrayField, withoutArrayDuplicates } from 'soukai-bis/zod/utils';
 import { ZodError } from 'zod';
 
 import type ACLAuthorization from './acl/ACLAuthorization';
@@ -616,7 +617,8 @@ export default class Model<
             }
 
             try {
-                const parsedValue = shape[field]?.parse(value);
+                const definition = required(shape[field]);
+                const parsedValue = withoutArrayDuplicates(definition.parse(value), definition);
 
                 if (!this.attributeValueChanged(this._attributes[field], parsedValue)) {
                     continue;
@@ -1916,19 +1918,27 @@ export default class Model<
 
     private parseAttributes(values: Record<string, unknown>, options: ModelConstructorOptions): Attributes {
         try {
-            const attributes = getSchema(this.static()).fields.parse(
-                this.preprocessAttributes(values, options),
-            ) as Attributes;
+            const { fields } = getSchema(this.static());
+            const input = this.preprocessAttributes(values, options);
+            const attributes: Record<string, unknown> = fields.parse(
+                options.source ? this.withEmptyArrays(input) : input,
+            );
 
             for (const [field, value] of Object.entries(attributes)) {
-                if (value !== undefined) {
+                if (value === undefined) {
+                    delete attributes[field];
+
                     continue;
                 }
 
-                delete attributes[field];
+                const definition = fields.shape[field];
+
+                if (definition) {
+                    attributes[field] = withoutArrayDuplicates(value, definition);
+                }
             }
 
-            return attributes;
+            return attributes as Attributes;
         } catch (error) {
             if (error instanceof ZodError) {
                 throw new InvalidAttributesError(this.static('modelName'), error);
@@ -1936,6 +1946,18 @@ export default class Model<
 
             throw error;
         }
+    }
+
+    private withEmptyArrays(values: Record<string, unknown>): Record<string, unknown> {
+        const attributes = { ...values };
+
+        for (const [field, definition] of Object.entries(getSchema(this.static()).fields.shape)) {
+            if (attributes[field] === undefined && isArrayField(definition) && !definition.isOptional()) {
+                attributes[field] = [];
+            }
+        }
+
+        return attributes;
     }
 
     protected addStaleRDFProperties(properties: string[]): void {

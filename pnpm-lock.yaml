@@ -206,7 +206,7 @@ catalogs:
       version: 0.0.0-next.c6c2d92cd45ae9e2e721dcd499d5c5d9c460a748
     '@noeldemartin/utils':
       specifier: next
-      version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d
+      version: 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916
     '@noeldemartin/vite-plus-config':
       specifier: next
       version: 0.0.0-next.a63f291ececfa309f6162e2d737528daeb2941b2
@@ -246,7 +246,7 @@ importers:
         version: 0.0.0-next.c6c2d92cd45ae9e2e721dcd499d5c5d9c460a748(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/vite-plus-config':
         specifier: 'catalog:'
         version: 0.0.0-next.a63f291ececfa309f6162e2d737528daeb2941b2(vite-plus@1.10.0(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(@vitest/ui@5.1.2)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))
@@ -297,7 +297,7 @@ importers:
     dependencies:
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))
       idb:
         specifier: ^8.0.2
         version: 8.0.4
@@ -331,7 +331,7 @@ importers:
         version: 0.6.1-next.f577b698a009ab40bce67ec2384ee26fa5bec55d(@noeldemartin/testing@0.0.0-next.c6c2d92cd45ae9e2e721dcd499d5c5d9c460a748(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3)))(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types':
         specifier: 'catalog:'
         version: 2.0.1
@@ -377,7 +377,7 @@ importers:
         version: 0.6.1-next.a079a8783e4a4a7344cadcc438ce272403993a35(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))
       '@noeldemartin/utils':
         specifier: 'catalog:'
-        version: 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
+        version: 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types':
         specifier: 'catalog:'
         version: 2.0.1
@@ -929,8 +929,8 @@ packages:
     peerDependencies:
       vitest: 5.1.2
 
-  '@noeldemartin/utils@0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d':
-    resolution: {integrity: sha512-aP9tVNB6RzYDwVtdkZf6hXCCBV5/xt1RJv72Jx2inIm2siNPGRbgAk1Ec4b8e4MC1J+ovyH6WkCtggFS4m4BJw==}
+  '@noeldemartin/utils@0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916':
+    resolution: {integrity: sha512-xP1uDGZ3EFv+mSiZjj/5uHvg/pIZQJzITTXP+rXIefQ474WDA9/RFK7tFjZMQFj5B4afCI3hXSqj8kMI6fWrFA==}
     peerDependencies:
       vue: '>=3.5.0'
     peerDependenciesMeta:
@@ -1800,8 +1800,8 @@ packages:
   '@types/webpack-env@1.18.8':
     resolution: {integrity: sha512-G9eAoJRMLjcvN4I08wB5I7YofOb/kaJNd5uoCMX+LbKXTPCF+ZIHuqTnFaK9Jz1rgs035f9JUPUhNFtqgucy/A==}
 
-  '@ungap/structured-clone@1.4.0':
-    resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
+  '@ungap/structured-clone@1.4.1':
+    resolution: {integrity: sha512-Xbfi8Fb8nlnv2fxnjYiTB2lBaeXxMK6v7n+mQsSAZ6F1I8GA8Bv5j01/rjIPswXU2tRL34ZdWBqMYDpGxPpNcA==}
 
   '@upsetjs/venn.js@2.0.0':
     resolution: {integrity: sha512-WbBhLrooyePuQ1VZxrJjtLvTc4NVfpOyKx0sKqioq9bX1C1m7Jgykkn8gLrtwumBioXIqam8DLxp88Adbue6Hw==}
@@ -3885,7 +3885,7 @@ snapshots:
 
   '@noeldemartin/solid-utils@0.6.1-next.a079a8783e4a4a7344cadcc438ce272403993a35(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
-      '@noeldemartin/utils': 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
+      '@noeldemartin/utils': 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types': 2.0.1
       jsonld: 9.0.0
       n3: 1.26.0
@@ -3897,7 +3897,7 @@ snapshots:
 
   '@noeldemartin/solid-utils@0.6.1-next.f577b698a009ab40bce67ec2384ee26fa5bec55d(@noeldemartin/testing@0.0.0-next.c6c2d92cd45ae9e2e721dcd499d5c5d9c460a748(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3)))(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
-      '@noeldemartin/utils': 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
+      '@noeldemartin/utils': 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))
       '@rdfjs/types': 2.0.1
       jsonld: 9.0.0
       n3: 1.26.0
@@ -3911,12 +3911,12 @@ snapshots:
   '@noeldemartin/testing@0.0.0-next.c6c2d92cd45ae9e2e721dcd499d5c5d9c460a748(vitest@5.1.2)(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       '@noeldemartin/faker': 7.6.0
-      '@noeldemartin/utils': 0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))
+      '@noeldemartin/utils': 0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))
       vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@arethetypeswrong/core@0.18.5)(@types/node@26.6.12)(publint@0.3.25)(typescript@6.0.3)(yaml@2.9.1))
     transitivePeerDependencies:
       - vue
 
-  '@noeldemartin/utils@0.8.0-next.5df8d3e0cfabe744b5d16ef169cab2f8af87b28d(vue@3.5.48(typescript@6.0.3))':
+  '@noeldemartin/utils@0.8.0-next.7dcedabb4d4bc715ce9cc4603d6b5aeb929be916(vue@3.5.48(typescript@6.0.3))':
     dependencies:
       idb: 8.0.4
     optionalDependencies:
@@ -4535,7 +4535,7 @@ snapshots:
 
   '@types/webpack-env@1.18.8': {}
 
-  '@ungap/structured-clone@1.4.0': {}
+  '@ungap/structured-clone@1.4.1': {}
 
   '@upsetjs/venn.js@2.0.0':
     optionalDependencies:
@@ -5419,7 +5419,7 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4
-      '@ungap/structured-clone': 1.4.0
+      '@ungap/structured-clone': 1.4.1
       devlop: 1.1.0
       micromark-util-sanitize-uri: 2.0.1
       trim-lines: 3.0.1

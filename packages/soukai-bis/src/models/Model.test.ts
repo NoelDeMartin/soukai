@@ -465,6 +465,80 @@ describe('Model', () => {
         expect(user.isDirty('email')).toBe(true);
     });
 
+    it('reads missing arrays as empty arrays', async () => {
+        // Arrange
+        class Article extends defineSchema({
+            fields: {
+                tags: z.array(z.string()),
+                authors: z.array(z.string()).optional(),
+                topics: z.array(z.string()).default(['general']),
+                sections: z.array(z.string()).optional(),
+            },
+            hooks: {
+                beforeInitialize(attributes) {
+                    attributes.sections = attributes.tags ? ['tagged'] : ['untagged'];
+                },
+            },
+        }) {}
+
+        bootModels({ Article });
+
+        const article = await Article.create({ tags: ['one'] });
+
+        // Act
+        await article.update({ tags: [] });
+
+        // Assert
+        const freshArticle = await article.fresh();
+
+        expect(freshArticle.tags).toEqual([]);
+        expect(freshArticle.authors).toBeUndefined();
+        expect(freshArticle.topics).toEqual(['general']);
+        expect(freshArticle.sections).toEqual(['untagged']);
+        expect(freshArticle.isDirty()).toBe(false);
+        expect(() => new Article({} as { tags: string[] })).toThrow(InvalidAttributesError);
+    });
+
+    it('removes duplicates from arrays', async () => {
+        // Arrange
+        class Article extends defineSchema({
+            fields: {
+                tags: z.array(z.string()),
+                dates: z.array(z.date()).default([]),
+                csv: z
+                    .array(z.string())
+                    .default([])
+                    .rdfCast({
+                        serialize: (values) => values.join(','),
+                        deserialize: ([value]) => String(value).split(','),
+                    }),
+            },
+        }) {}
+
+        bootModels({ Article });
+
+        // Act - Equivalent values
+        const article = await Article.create({
+            tags: ['b', 'a', 'b'],
+            dates: [new Date(1000), new Date(2000), new Date(1000)],
+            csv: ['b', 'a', 'b'],
+        });
+
+        article.tags = ['b', 'a', 'a'];
+
+        // Assert - Equivalent values
+        expect(article.isDirty()).toBe(false);
+        expect(article.tags).toEqual(['b', 'a']);
+        expect(article.dates).toEqual([new Date(1000), new Date(2000)]);
+        expect(article.csv).toEqual(['b', 'a', 'b']);
+
+        // Act - Different values
+        article.tags = ['b', 'c', 'c'];
+
+        // Assert - Different values
+        expect(article.tags).toEqual(['b', 'c']);
+    });
+
     it('touches timestamps', async () => {
         // Arrange
         const createdAt = new Date('2020-01-01T00:00:00.000Z');

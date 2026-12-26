@@ -78,7 +78,7 @@ await user.update({ name: 'Jane' });
 > [!WARNING] ⚠️ Beware of concurrent updates
 > Saving a model that changed in the storage after your last synchronization may not work as expected, because the internal state may differ. Specially if you're not [enabling local-first](../advanced/local-first.md). If you suspect that this may happen, you can [refresh the model](#refreshing-models) before updating it.
 >
-> Also, depending on the engine you're using, calling the `save` method multiple times on the same model may fail due to race conditions. Make sure to debounce the calls so that you don't have multiple operations going on concurrently.
+> Also, depending on the engine you're using, calling the `save` method multiple times on the same model may fail due to race conditions. Make sure to debounce the calls so that you don't have multiple operations going on concurrently. You should also avoid modifying a model while it's being saved, because those changes may be marked as saved without being stored.
 
 ## Reading
 

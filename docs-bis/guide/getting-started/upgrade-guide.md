@@ -12,6 +12,7 @@ Write this page. Some breaking changes to cover:
 - Attribute getter and setter methods (such as `getNicknameAttribute()` and `setNicknameAttribute(value)`) have been removed. Use native JavaScript getters and setters instead (see [Attribute getters and setters](../core-concepts/models.md#attribute-getters-and-setters)), keeping in mind that these can't override reading or writing real attributes.
 - Model configuration that used to be declared with static properties is now declared in the schema. For example, `static timestamps = [TimestampField.CreatedAt]` becomes `timestamps: [TimestampFields.CreatedAt]`, and `static mintsUrls = false` becomes `mintsUrls: false`.
 - Field definitions no longer support `get`, `set`, `serialize`, `deserialize`, `alias`, and `cast` options. Use native JavaScript getters and setters instead of `get`, `set`, and `alias`, and [`rdfCast()`](../advanced/interoperability.md#custom-casts) or Zod schemas/transforms instead of `serialize`, `deserialize`, and `cast`. Keep in mind that `rdfCast()` works with RDF values, and that array fields receive the entire array. If you were using `deserialize` to validate or normalize values (for example, discarding unknown values), you can use Zod methods such as `.catch()`, `z.preprocess()`, or `.transform()` instead; though these also run when attributes are set, not only when they're read.
+- Array fields are still read as `[]` when they're missing in RDF (unless they're optional or have a default value), and duplicates are still removed; but attributes set from code are no longer coerced. Setting a single value instead of an array, or `undefined` in a required array, now fails validation.
 - `FieldType.Object` (nested object fields) and dot-notation attribute access (such as `hasAttribute('a.b')` and `getAttributeValue('a.b')`) have been removed.
 - Models no longer have their own engines, so `Model.setEngine()`, `withEngine()`, and `withCollection()` have been removed. Instead, there is a single global engine configured with `setEngine()`, and you can use `runWithEngine()` to run some code using a different one.
 - The `ProxyEngine` has also been removed, as well as the `ClosesConnections` interface.
@@ -52,6 +53,5 @@ Write this page. Some breaking changes to cover:
     - `Container`: `description`, `createdAt`, and `updatedAt` fields, accepting an array of model classes in `register()`, and the `(baseModel, definition)` overload on `defineContainerSchema()`.
     - `Resource`: `types` (`rdf:type`) field.
     - `Model`: `deletedAt` magic getter, `isDirty('createdAt' | 'updatedAt')` checking `metadata`, and `id` aliasing `url`.
-- Array field coercion (`undefined` to `[]`, single value to `[value]`) and deduplication handling.
 - Concurrency and re-entrancy guards (`Model.exclusive()`, `SolidModel.update()` semaphore, and event listener re-entrancy guard).
 :::
