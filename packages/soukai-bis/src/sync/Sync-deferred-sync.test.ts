@@ -1,3 +1,4 @@
+import { requireLocalEngine } from 'soukai-bis/engines/state';
 import Post from 'soukai-bis/testing/stubs/Post';
 import { describe, expect, it, vi } from 'vite-plus/test';
 
@@ -27,6 +28,26 @@ describe('Sync deferred sync', () => {
         expect(result).toEqual('done');
         expect(Sync.syncDeferred).toBe(false);
         expect(synchronize).toHaveBeenCalledOnce();
+    });
+
+    it('counts local changes once when the operation finishes', async () => {
+        // Arrange
+        await setupAutoPush();
+
+        const getLocalChangesets = vi.spyOn(requireLocalEngine(), 'getLocalChangesets');
+
+        // Act
+        await Sync.withDeferredSync(async () => {
+            await Post.create({ title: 'First' });
+            await Post.create({ title: 'Second' });
+            await Post.create({ title: 'Third' });
+
+            expect(getLocalChangesets).not.toHaveBeenCalled();
+        });
+
+        // Assert
+        expect(getLocalChangesets).toHaveBeenCalledOnce();
+        expect(session.localChangesCount).toBeGreaterThan(0);
     });
 
     it('cancels pending auto push when entering a deferred operation', async () => {
@@ -218,18 +239,7 @@ describe('Sync deferred sync', () => {
 
     it('defers polling while sync is deferred and syncs when resumed', async () => {
         // Arrange
-        fakeSyncJob();
-
-        await connect({
-            containerUrls: { Post: postContainerUrls() },
-            setupPhase: 'completed',
-            models: [{ model: Post, registration: true }],
-        });
-
-        vi.useFakeTimers();
-        session.setPollingInterval(5000);
-
-        const synchronize = vi.spyOn(session, 'synchronize');
+        const synchronize = await setupPolling();
 
         // Act
         await Sync.withDeferredSync(async () => {
@@ -242,20 +252,54 @@ describe('Sync deferred sync', () => {
         expect(synchronize).toHaveBeenCalledOnce();
     });
 
-    it('clears pending poll when polling is disabled', async () => {
+    it('updates local changes count before consuming pending polls', async () => {
         // Arrange
-        fakeSyncJob();
+        const synchronize = await setupPolling();
+        const localChangesCounts: number[] = [];
 
-        await connect({
-            containerUrls: { Post: postContainerUrls() },
-            setupPhase: 'completed',
-            models: [{ model: Post, registration: true }],
+        synchronize.mockImplementation(async () => {
+            localChangesCounts.push(session.localChangesCount);
         });
 
-        vi.useFakeTimers();
-        session.setPollingInterval(5000);
+        // Act
+        await Sync.withDeferredSync(async () => {
+            await Post.create({ title: 'Deferred' });
+            await vi.advanceTimersByTimeAsync(6000);
 
-        const synchronize = vi.spyOn(session, 'synchronize');
+            expect(session.localChangesCount).toEqual(0);
+        });
+
+        // Assert
+        expect(localChangesCounts).toEqual([1]);
+        expect(session.localChangesCount).toEqual(1);
+    });
+
+    it('keeps pending polls when sync is deferred again while resuming', async () => {
+        // Arrange
+        const synchronize = await setupPolling();
+
+        Sync.deferSync();
+        await vi.advanceTimersByTimeAsync(6000);
+
+        // Act
+        const resuming = Sync.resumeSync();
+
+        Sync.deferSync();
+        await resuming;
+
+        // Assert
+        expect(synchronize).not.toHaveBeenCalled();
+
+        // Act - Resume again
+        await Sync.resumeSync();
+
+        // Assert - Resume again
+        expect(synchronize).toHaveBeenCalledOnce();
+    });
+
+    it('clears pending poll when polling is disabled', async () => {
+        // Arrange
+        const synchronize = await setupPolling();
 
         // Act
         await Sync.withDeferredSync(async () => {
@@ -291,6 +335,21 @@ describe('Sync deferred sync', () => {
         expect(synchronize).not.toHaveBeenCalled();
         expect(Sync.setupPhase).toBe('migrated');
     });
+
+    async function setupPolling() {
+        fakeSyncJob();
+
+        await connect({
+            containerUrls: { Post: postContainerUrls() },
+            setupPhase: 'completed',
+            models: [{ model: Post, registration: true }],
+        });
+
+        vi.useFakeTimers();
+        session.setPollingInterval(5000);
+
+        return vi.spyOn(session, 'synchronize');
+    }
 
     async function setupAutoPush(options: { autoPush?: boolean; online?: boolean } = {}) {
         fakeSyncJob();

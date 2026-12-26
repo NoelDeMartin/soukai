@@ -368,16 +368,14 @@ export class SyncService {
             return;
         }
 
+        await this.refreshLocalChanges();
+
         const session = this._session;
 
-        if (session && invade(session, ['consumePendingPollSync']).consumePendingPollSync()) {
+        if (session && !this.syncDeferred && invade(session, ['consumePendingPollSync']).consumePendingPollSync()) {
             session.cancelScheduledPush();
             void session.synchronize();
-
-            return;
         }
-
-        await this.refreshLocalChanges();
     }
 
     public async withDeferredSync<T>(operation: () => Promise<T> | T): Promise<T> {
@@ -564,7 +562,7 @@ export class SyncService {
 
         if (localEngine) {
             this.stopListeningLocalChanges = localEngine.listeners.add({
-                onLocalChangesUpdated: () => this.refreshLocalChanges(),
+                onLocalChangesUpdated: () => this.refreshLocalChangesUnlessDeferred(),
             });
         }
     }
@@ -586,6 +584,14 @@ export class SyncService {
                     'Boot all synced models before calling Sync.boot().',
             );
         });
+    }
+
+    private async refreshLocalChangesUnlessDeferred(): Promise<void> {
+        if (this.syncDeferred) {
+            return;
+        }
+
+        await this.refreshLocalChanges();
     }
 
     private async performRefreshLocalChanges(): Promise<void> {

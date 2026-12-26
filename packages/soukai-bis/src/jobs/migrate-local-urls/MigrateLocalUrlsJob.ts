@@ -3,7 +3,12 @@ import { isInstanceOf } from '@noeldemartin/utils';
 import type { Quad, Term } from '@rdfjs/types';
 import { fileLocalChanges, mergeLocalChanges, migrateLocalChanges } from 'soukai-bis/engines/local-changes';
 import type LocalEngine from 'soukai-bis/engines/LocalEngine';
-import type { DocumentLocalChanges, LocalChangesUpdate, LocalFile } from 'soukai-bis/engines/LocalEngine';
+import type {
+    DocumentLocalChanges,
+    LocalChangesUpdate,
+    LocalEngineWriteOptions,
+    LocalFile,
+} from 'soukai-bis/engines/LocalEngine';
 import { requireLocalEngine } from 'soukai-bis/engines/state';
 import DocumentAlreadyExistsError from 'soukai-bis/errors/DocumentAlreadyExistsError';
 import SoukaiError from 'soukai-bis/errors/SoukaiError';
@@ -126,7 +131,7 @@ export default class MigrateLocalUrlsJob extends Job {
         if (remoteUrl) {
             const localChanges = await this.engine.getDocumentLocalChanges(documentUrl);
 
-            await this.engine.createDocument(remoteUrl, migratedQuads, {
+            await this.createOrReplaceDocument(remoteUrl, migratedQuads, {
                 localChanges: this.migrateDocumentLocalChanges(localChanges, migratedQuads),
             });
             await this.engine.deleteDocument(documentUrl);
@@ -138,16 +143,38 @@ export default class MigrateLocalUrlsJob extends Job {
             return;
         }
 
-        await this.engine.updateDocument(documentUrl, [
-            {
-                applyToQuads: () => migratedQuads,
-                applyToSparql: () => {
-                    throw new SoukaiError(
-                        'MigrateLocalUrlsJob in-place prefix rewrite is only supported on local engines',
-                    );
+        await this.replaceDocument(documentUrl, migratedQuads);
+    }
+
+    protected async createOrReplaceDocument(
+        url: string,
+        quads: Quad[],
+        options: LocalEngineWriteOptions,
+    ): Promise<void> {
+        try {
+            await this.engine.createDocument(url, quads, options);
+        } catch (error) {
+            if (!isInstanceOf(error, DocumentAlreadyExistsError)) {
+                throw error;
+            }
+
+            await this.replaceDocument(url, quads, options);
+        }
+    }
+
+    protected async replaceDocument(url: string, quads: Quad[], options?: LocalEngineWriteOptions): Promise<void> {
+        await this.engine.updateDocument(
+            url,
+            [
+                {
+                    applyToQuads: () => quads,
+                    applyToSparql: () => {
+                        throw new SoukaiError('MigrateLocalUrlsJob rewrites are only supported on local engines');
+                    },
                 },
-            },
-        ]);
+            ],
+            options,
+        );
     }
 
     protected async migrateFile(file: LocalFile): Promise<void> {

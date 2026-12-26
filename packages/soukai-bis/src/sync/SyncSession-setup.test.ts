@@ -134,6 +134,29 @@ describe('SyncSession setup', () => {
         expect(session.localChangesCount).toEqual(1);
     });
 
+    it('does not count local changes for every migrated document', async () => {
+        // Arrange
+        fakeSyncJob();
+
+        for (let index = 0; index < 10; index++) {
+            await Post.create({ title: `Offline ${index}` });
+        }
+
+        await connect({
+            findTypeIndexes: typeIndexes([[Post, 'https://alice.example/blog/']]),
+            models: [{ model: Post, registration: true }],
+        });
+
+        const getDocumentsLocalChanges = vi.spyOn(requireLocalEngine(), 'getDocumentsLocalChanges');
+
+        // Act
+        await session.setup();
+
+        // Assert
+        expect(getDocumentsLocalChanges.mock.calls.length).toBeLessThan(10);
+        expect(session.localChangesCount).toBeGreaterThan(0);
+    });
+
     it('migrates local models to custom containers', async () => {
         // Arrange
         fakeSyncJob({ failedRegistrations: [Post] });

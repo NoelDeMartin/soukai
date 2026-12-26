@@ -61,7 +61,9 @@ async function migrateLocalUrls(
         return;
     }
 
-    await dispatch(new MigrateLocalUrlsJob({ ...objectWithout(options, ['containerUrls']), migrations }));
+    await invaded(session).service.withDeferredSync(() =>
+        dispatch(new MigrateLocalUrlsJob({ ...objectWithout(options, ['containerUrls']), migrations })),
+    );
 }
 
 async function completeMigration(session: SyncSession): Promise<void> {

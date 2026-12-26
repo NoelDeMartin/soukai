@@ -286,6 +286,34 @@ describe('MigrateLocalUrlsJob', () => {
         });
     });
 
+    it('resumes migrations interrupted before deleting local documents', async () => {
+        // Arrange
+        const documentUrl = fakeDocumentUrl({ containerUrl: Movie.defaultContainerUrl });
+        const movieUrl = fakeResourceUrl({ documentUrl });
+        const remoteContainerUrl = fakeContainerUrl({ baseUrl: 'https://my-pod.com/' });
+        const migratedUrl = movieUrl.replace(Movie.defaultContainerUrl, remoteContainerUrl);
+        const migratedDocumentUrl = urlRoute(migratedUrl);
+
+        await Movie.create({ url: migratedUrl, title: 'Outdated title' });
+        await Movie.create({ url: movieUrl, title: 'Spirited Away' });
+
+        // Act
+        await MigrateLocalUrlsJob.run({
+            migrations: { [Movie.defaultContainerUrl]: remoteContainerUrl },
+        });
+
+        // Assert
+        const migratedDocument = await engine.readDocument(migratedDocumentUrl);
+
+        expect(await engine.readDocumentIfExists(documentUrl)).toBeNull();
+        expect(quadsToTurtle(migratedDocument.getQuads())).toEqualTurtle(
+            fixture('movie.ttl', { documentUrl: migratedDocumentUrl, title: 'Spirited Away' }),
+        );
+        expect(await engine.getDocumentsLocalChanges()).toEqual({
+            [migratedDocumentUrl]: { resources: { [migratedUrl]: { createdAt: expect.any(Date) } } },
+        });
+    });
+
     it('ignores child triples when migrating containers', async () => {
         // Arrange
         const localContainerUrl = Movie.defaultContainerUrl;
